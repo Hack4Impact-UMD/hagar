@@ -33,18 +33,25 @@ export function homeFor(profile: UserProfile | null): FlowPage {
 // has to open for every visitor.
 const PRINT_PAGES = new Set<string>([REPORT_PRINT_PATH]);
 
+// Where links in Firebase's emails land.
+const ACTION_PAGE = "/auth-action";
+
 /**
  * Where to send a user who asked for `pathname`, or `null` to let them
- * through. Print pages open for everyone. Signed-out users may only sign in,
- * sign up or request a password reset, users in onboarding
- * are pinned to their stage's page, and active users may go anywhere except
- * the sign-in and onboarding pages.
+ * through. Print pages and email links open for everyone. Signed-out users may
+ * only sign in, sign up or request a password reset, users in onboarding are
+ * pinned to their stage's page, and active users may go anywhere except the
+ * sign-in and onboarding pages.
  */
 export function redirectFor(
   profile: UserProfile | null,
   pathname: string,
 ): FlowPage | null {
   if (PRINT_PAGES.has(pathname)) return null;
+
+  // A user mid-signup opens the verify link while pinned to /verify-email.
+  // Redirecting them there would leave the link's code unapplied.
+  if (pathname === ACTION_PAGE) return null;
 
   if (!profile) {
     return (SIGNED_OUT_PAGES as readonly string[]).includes(pathname)
