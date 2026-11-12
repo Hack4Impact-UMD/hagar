@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { pageTitle } from "@frontend/lib/pageTitle.ts";
+// import { AppSidebar } from "@frontend/components/app-sidebar.tsx";
 
 export const Route = createFileRoute("/_app/calendar")({
   head: () => pageTitle("Calendar"),
