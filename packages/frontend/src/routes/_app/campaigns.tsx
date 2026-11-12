@@ -1,9 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { parseCampaignSearch } from "@frontend/lib/campaignSearch.ts";
 import { pageTitle } from "@frontend/lib/pageTitle.ts";
 
 export const Route = createFileRoute("/_app/campaigns")({
   head: () => pageTitle("Campaigns"),
   component: Campaigns,
+  validateSearch: parseCampaignSearch,
 });
 
 function Campaigns() {
