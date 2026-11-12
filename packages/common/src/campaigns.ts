@@ -136,6 +136,7 @@ export type CampaignDateRange = {
  * The dates are worked out on read, not stored, since email syncs can change
  * `sentAt`. Campaigns with no dated emails are left out.
  */
+
 export function campaignDateRanges(
   _campaigns: readonly Campaign[],
   _emails: readonly Pick<EmailCampaignSummary, "emailCampaignId" | "sentAt">[],
