@@ -26,7 +26,9 @@ const campaignName = type(`1 <= string <= ${MAX_CAMPAIGN_NAME_LENGTH}`).narrow(
   (name, ctx) =>
     name.trim() !== "" || ctx.mustBe("a name with a non-space character"),
 );
-const campaignNotes = type("string <= 10000");
+/** The most characters a campaign's notes may hold, in UTF-16 code units. */
+export const MAX_CAMPAIGN_NOTES_LENGTH = 10_000;
+const campaignNotes = type("string").atMostLength(MAX_CAMPAIGN_NOTES_LENGTH);
 const utmCode = type("1 <= string <= 500");
 
 /** The shape stored at `campaigns/{campaignId}`. `campaignId` is the document id. */
