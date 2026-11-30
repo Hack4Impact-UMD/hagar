@@ -32,6 +32,7 @@ import {
   viewNameFor,
 } from "@frontend/lib/reportSearch.ts";
 import { trpc } from "@frontend/lib/trpc.ts";
+import { chunks } from "@frontend/lib/userInfo.ts";
 
 /**
  * Lists every report the user can see, newest first, with a way to open and
@@ -45,14 +46,6 @@ export const Route = createFileRoute("/_app/reports/history")({
 });
 
 const UNKNOWN_AUTHOR_NAME = "Unknown user";
-
-function chunks<T>(items: readonly T[], size: number): T[][] {
-  const result: T[][] = [];
-  for (let start = 0; start < items.length; start += size) {
-    result.push(items.slice(start, start + size));
-  }
-  return result;
-}
 
 function ReportsHistory() {
   const search = Route.useSearch();

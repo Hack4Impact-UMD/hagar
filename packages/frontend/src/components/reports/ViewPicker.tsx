@@ -6,6 +6,8 @@ import {
 } from "@phosphor-icons/react";
 import { useCallback, useId, useMemo, useState } from "react";
 import { Input } from "@frontend/components/ui/input.tsx";
+import { UserAvatar } from "@frontend/components/user-management/user-avatar.tsx";
+import { useUserInfo } from "@frontend/lib/userInfo.ts";
 import { filterViewsByName } from "@frontend/lib/viewSearch.ts";
 import { cn } from "cn";
 
@@ -35,6 +37,7 @@ export function ViewPicker({
     () => filterViewsByName(views, query),
     [views, query],
   );
+  const authors = useUserInfo(views.map((view) => view.authorUid));
 
   const syncActiveToCurrent = useCallback(() => {
     const index = filteredViews.findIndex((v) => v.viewId === currentViewId);
@@ -104,7 +107,7 @@ export function ViewPicker({
   const activeViewId = filteredViews[activeIndex]?.viewId;
 
   return (
-    <div className="relative w-56" onBlur={handleBlur}>
+    <div className="relative w-65" onBlur={handleBlur}>
       <MagnifyingGlassIcon
         aria-hidden
         className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -121,7 +124,7 @@ export function ViewPicker({
         }
         aria-autocomplete="list"
         aria-label="Search views"
-        placeholder="Search views"
+        placeholder="Search"
         disabled={disabled}
         value={query}
         className="h-8 bg-background pl-8 text-sm shadow-none [&::-webkit-search-cancel-button]:appearance-none"
@@ -137,7 +140,7 @@ export function ViewPicker({
         onKeyDown={handleKeyDown}
       />
       {open && (
-        <div className="absolute top-full z-10 mt-1 w-full overflow-hidden rounded-md border bg-popover text-sm text-popover-foreground shadow-sm">
+        <div className="absolute top-full z-10 mt-1.5 w-max max-w-full min-w-41 overflow-hidden rounded-md border bg-popover text-[0.8125rem] text-popover-foreground shadow-md">
           {filteredViews.length === 0 && listStatus === "loading" && (
             <p className="px-3 py-1.5 text-muted-foreground">Loading views</p>
           )}
@@ -148,6 +151,7 @@ export function ViewPicker({
             {filteredViews.map((view, index) => {
               const selected = view.viewId === currentViewId;
               const active = index === activeIndex;
+              const author = authors.get(view.authorUid);
               return (
                 <li
                   key={view.viewId}
@@ -155,7 +159,7 @@ export function ViewPicker({
                   role="option"
                   aria-selected={selected}
                   className={cn(
-                    "flex cursor-default items-center justify-between gap-2 px-3 py-1.5",
+                    "flex cursor-default items-center justify-between gap-2 px-1.5 py-1",
                     (selected || active) && "bg-onboarding-icon-tile",
                   )}
                   onMouseDown={(event) => event.preventDefault()}
@@ -169,12 +173,22 @@ export function ViewPicker({
                   }}
                 >
                   <span className="truncate">{view.name}</span>
-                  {selected && (
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    {author && (
+                      <UserAvatar
+                        user={author}
+                        className="size-4 **:data-[slot=avatar-fallback]:text-[0.4375rem]"
+                      />
+                    )}
+                    {/* the empty slot keeps avatars lined up when only one row has a check */}
                     <CheckIcon
                       aria-hidden
-                      className="size-3.5 shrink-0 text-primary"
+                      className={cn(
+                        "size-3.5 text-primary",
+                        !selected && "invisible",
+                      )}
                     />
-                  )}
+                  </span>
                 </li>
               );
             })}
@@ -182,10 +196,10 @@ export function ViewPicker({
           <div className="border-t">
             <span
               aria-disabled="true"
-              className="flex items-center gap-2 px-3 py-1.5 text-primary"
+              className="flex items-center justify-between gap-2 px-1.5 py-1 text-primary"
             >
-              <PlusCircleIcon aria-hidden className="size-4 shrink-0" />
               New view
+              <PlusCircleIcon aria-hidden className="size-3.5 shrink-0" />
             </span>
           </div>
         </div>
