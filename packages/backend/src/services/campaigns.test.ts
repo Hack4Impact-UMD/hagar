@@ -1,4 +1,8 @@
-import type { ActiveUserProfile, StoredCampaign } from "@repo/common";
+import type {
+  ActiveUserProfile,
+  StoredCampaign,
+  UpdateCampaignInput,
+} from "@repo/common";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeFirestore } from "@backend/testing/fakeFirestore.ts";
 import {
@@ -13,6 +17,7 @@ import {
   removeUtmCode,
   setCampaignNotes,
   toCampaign,
+  updateCampaign,
 } from "@backend/services/campaigns.ts";
 
 const NOW = "2024-06-01T00:00:00.000Z";
@@ -233,6 +238,71 @@ describe("getCampaign", () => {
 
     await expect(
       getCampaign(db, admin, { campaignId: "missing" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("updateCampaign", () => {
+  const details: Omit<UpdateCampaignInput, "campaignId"> = {
+    name: "Spring launch, extended",
+    notes: "Now runs into June",
+    color: "Purple",
+    startDate: "2024-03-15T00:00:00.000Z",
+    endDate: "2024-06-30T00:00:00.000Z",
+    utmCodes: ["spring_launch", "spring_june"],
+  };
+
+  it("replaces the details and stamps the update time", async () => {
+    freezeTime();
+    const { db, doc } = seeded();
+
+    const updated = await updateCampaign(db, admin, {
+      campaignId: "middle",
+      ...details,
+    });
+
+    const expected = { ...CAMPAIGNS.middle, ...details, updatedAt: NOW };
+    expect(updated).toEqual({ campaignId: "middle", ...expected });
+    expect(doc("campaigns", "middle")).toEqual(expected);
+  });
+
+  it("leaves the region and links alone", async () => {
+    freezeTime();
+    const { db, doc } = seeded();
+
+    await updateCampaign(db, admin, { campaignId: "newest", ...details });
+
+    expect(doc("campaigns", "newest")).toEqual({
+      ...CAMPAIGNS.newest,
+      ...details,
+      updatedAt: NOW,
+    });
+  });
+
+  it("changes nothing when the details are the same", async () => {
+    freezeTime();
+    const { db, doc } = seeded();
+
+    // `middle` uses the defaults from `campaign()`.
+    const updated = await updateCampaign(db, admin, {
+      campaignId: "middle",
+      name: "Spring launch",
+      notes: "Targets returning donors",
+      color: "Blue",
+      startDate: "2024-03-01T00:00:00.000Z",
+      endDate: "2024-05-31T00:00:00.000Z",
+      utmCodes: ["spring_launch"],
+    });
+
+    expect(updated).toEqual(campaignOf("middle"));
+    expect(doc("campaigns", "middle")).toEqual(CAMPAIGNS.middle);
+  });
+
+  it("throws NOT_FOUND for an unknown campaign", async () => {
+    const { db } = seeded();
+
+    await expect(
+      updateCampaign(db, admin, { campaignId: "missing", ...details }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });

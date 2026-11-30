@@ -16,6 +16,7 @@ import type {
   SetCampaignNotesInput,
   StoredCampaign,
   UtmCodeInput,
+  UpdateCampaignInput,
 } from "@repo/common";
 import { TRPCError } from "@trpc/server";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
@@ -114,10 +115,10 @@ export async function getCampaign(
  * written. `edit` may read more documents through `tx`, since every write
  * happens after it returns.
  */
-function editCampaign<K extends keyof StoredCampaign>(
+function editCampaign(
   db: Firestore,
   campaignId: string,
-  field: K,
+  fields: readonly (keyof StoredCampaign)[],
   edit: (
     current: StoredCampaign,
     tx: Transaction,
@@ -134,7 +135,10 @@ function editCampaign<K extends keyof StoredCampaign>(
     if (next === current) return { campaignId, ...current };
 
     const updatedAt = nowUtc();
-    tx.update(ref, { [field]: next[field], updatedAt });
+    const changed = Object.fromEntries(
+      fields.map((field) => [field, next[field]]),
+    );
+    tx.update(ref, { ...changed, updatedAt });
     return { campaignId, ...next, updatedAt };
   });
 }
@@ -145,11 +149,40 @@ export function setCampaignNotes(
   _actor: ActiveUserProfile,
   input: SetCampaignNotesInput,
 ): Promise<Campaign> {
-  return editCampaign(db, input.campaignId, "notes", (current) =>
+  return editCampaign(db, input.campaignId, ["notes"], (current) =>
     current.notes === input.notes
       ? current
       : { ...current, notes: input.notes },
   );
+}
+
+const DETAIL_FIELDS = [
+  "name",
+  "notes",
+  "color",
+  "startDate",
+  "endDate",
+  "utmCodes",
+] as const;
+
+/**
+ * Replaces a campaign's details and bumps `updatedAt`, or changes nothing if
+ * they already match. Its region and links are left alone.
+ */
+export function updateCampaign(
+  db: Firestore,
+  _actor: ActiveUserProfile,
+  input: UpdateCampaignInput,
+): Promise<Campaign> {
+  const { campaignId, ...details } = input;
+  return editCampaign(db, campaignId, DETAIL_FIELDS, (current) => {
+    const next = { ...current, ...details };
+    // Every detail is a string or a list of strings, so JSON compares them exactly.
+    const unchanged = DETAIL_FIELDS.every(
+      (field) => JSON.stringify(current[field]) === JSON.stringify(next[field]),
+    );
+    return unchanged ? current : next;
+  });
 }
 
 /**
@@ -169,7 +202,7 @@ export function addLinkedItem(
   return editCampaign(
     db,
     input.campaignId,
-    "linkedItems",
+    ["linkedItems"],
     async (current, tx) => {
       const next = withLinkedItem(current, input.item);
       // An existing link is a no-op even if its item has since been deleted,
@@ -194,7 +227,7 @@ export function removeLinkedItem(
   _actor: ActiveUserProfile,
   input: LinkedItemInput,
 ): Promise<Campaign> {
-  return editCampaign(db, input.campaignId, "linkedItems", (current) =>
+  return editCampaign(db, input.campaignId, ["linkedItems"], (current) =>
     withoutLinkedItem(current, input.item),
   );
 }
@@ -208,7 +241,7 @@ export function addUtmCode(
   _actor: ActiveUserProfile,
   input: UtmCodeInput,
 ): Promise<Campaign> {
-  return editCampaign(db, input.campaignId, "utmCodes", (current) =>
+  return editCampaign(db, input.campaignId, ["utmCodes"], (current) =>
     withUtmCode(current, input.utmCode),
   );
 }
@@ -219,7 +252,7 @@ export function removeUtmCode(
   _actor: ActiveUserProfile,
   input: UtmCodeInput,
 ): Promise<Campaign> {
-  return editCampaign(db, input.campaignId, "utmCodes", (current) =>
+  return editCampaign(db, input.campaignId, ["utmCodes"], (current) =>
     withoutUtmCode(current, input.utmCode),
   );
 }

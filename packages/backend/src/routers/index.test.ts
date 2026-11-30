@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { chart } from "@backend/testing/charts.ts";
 import type { Context } from "@backend/trpc/context.ts";
 import { createCaller } from "@backend/routers/index.ts";
+import type { UpdateCampaignInput } from "@repo/common";
 
 const details = {
   photoPath: "profile-photos/user-1/avatar",
@@ -60,6 +61,7 @@ vi.mock("@backend/services/campaigns.ts", () => {
     getCampaign: echoActor,
     createCampaign: echoActor,
     deleteCampaign: echoActor,
+    updateCampaign: echoActor,
     setCampaignNotes: echoActor,
     addLinkedItem: echoActor,
     removeLinkedItem: echoActor,
@@ -141,6 +143,16 @@ const newCampaign = {
   endDate: "2026-12-31T00:00:00.000Z",
 } as const;
 
+const campaignUpdate: UpdateCampaignInput = {
+  campaignId,
+  name: "Spring launch",
+  notes: "",
+  color: "Blue",
+  startDate: "2026-10-01T00:00:00.000Z",
+  endDate: "2026-12-31T00:00:00.000Z",
+  utmCodes: ["spring"],
+};
+
 const viewId = "view-1";
 
 // Any approved user, Viewers included.
@@ -181,6 +193,7 @@ const reportCalls = [
 const editCalls = [
   (as: Caller) => as.campaigns.create(newCampaign),
   (as: Caller) => as.campaigns.delete({ campaignId }),
+  (as: Caller) => as.campaigns.update(campaignUpdate),
   (as: Caller) => as.campaigns.setNotes({ campaignId, notes: "New notes" }),
   (as: Caller) => as.campaigns.addLinkedItem({ campaignId, item }),
   (as: Caller) => as.campaigns.removeLinkedItem({ campaignId, item }),
@@ -296,6 +309,13 @@ describe("appRouter", () => {
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(
       admin.reports.list({ viewId, extra: 1 } as { viewId: string }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    // Region is fixed once a campaign exists.
+    await expect(
+      admin.campaigns.update({
+        ...campaignUpdate,
+        region: "US",
+      } as typeof campaignUpdate),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
