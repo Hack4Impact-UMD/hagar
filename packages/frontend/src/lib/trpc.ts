@@ -8,7 +8,7 @@ export const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false } },
 });
 
-const client = createTRPCClient<AppRouter>({
+export const client = createTRPCClient<AppRouter>({
   links: [
     httpBatchLink({
       // Relative on purpose: the Vite proxy handles it in development and a
