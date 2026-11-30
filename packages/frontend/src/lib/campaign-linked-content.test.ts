@@ -1,0 +1,102 @@
+import type { EmailCampaignSummary, LinkedItem } from "@repo/common";
+import { describe, expect, it } from "vitest";
+import {
+  describeLinkedItems,
+  filterLinkedContent,
+  hasLinkedItemChanges,
+  linkedItemChanges,
+  searchUnlinked,
+} from "@frontend/lib/campaign-linked-content.ts";
+
+function email(
+  id: string,
+  name: string,
+  changes: Partial<EmailCampaignSummary> = {},
+): EmailCampaignSummary {
+  return {
+    emailCampaignId: id,
+    name,
+    region: "US",
+    platform: "MailChimp",
+    sentAt: "2026-10-02T00:00:00.000Z",
+    ...changes,
+  };
+}
+
+const link = (id: string): LinkedItem => ({ type: "EMAIL", id });
+
+const EMAILS = [
+  email("e1", "Year-End Giving Appeal", { sentAt: "2026-10-02T00:00:00.000Z" }),
+  email("e2", "Giving Tuesday Reminder", {
+    sentAt: "2026-11-28T00:00:00.000Z",
+  }),
+  email("e3", "December Newsletter", { region: "Canada" }),
+];
+
+describe("describeLinkedItems", () => {
+  it("keeps links whose email is missing so they can be removed", () => {
+    const content = describeLinkedItems([link("e1"), link("gone")], EMAILS);
+    expect(content.map((entry) => entry.title)).toEqual([
+      "Year-End Giving Appeal",
+      "Unavailable email",
+    ]);
+    expect(content[1]?.region).toBeUndefined();
+  });
+});
+
+describe("searchUnlinked", () => {
+  it("matches names ignoring case and outer spaces, newest first", () => {
+    const results = searchUnlinked(EMAILS, [], "  GIVING ");
+    expect(results.map((entry) => entry.item.id)).toEqual(["e2", "e1"]);
+  });
+
+  it("leaves out emails already linked", () => {
+    const results = searchUnlinked(EMAILS, [link("e2")], "giving");
+    expect(results.map((entry) => entry.item.id)).toEqual(["e1"]);
+  });
+
+  it("returns nothing for a blank query", () => {
+    expect(searchUnlinked(EMAILS, [], "   ")).toEqual([]);
+  });
+
+  it("stops at the limit", () => {
+    expect(searchUnlinked(EMAILS, [], "e", 1)).toHaveLength(1);
+  });
+});
+
+describe("filterLinkedContent", () => {
+  const content = describeLinkedItems([link("e1"), link("e3")], EMAILS);
+
+  it("keeps everything when both filters are ALL", () => {
+    expect(
+      filterLinkedContent(content, { region: "ALL", channel: "ALL" }),
+    ).toHaveLength(2);
+  });
+
+  it("filters by region", () => {
+    const result = filterLinkedContent(content, {
+      region: "Canada",
+      channel: "ALL",
+    });
+    expect(result.map((entry) => entry.item.id)).toEqual(["e3"]);
+  });
+});
+
+describe("linkedItemChanges", () => {
+  it("lists what to add and what to remove", () => {
+    const changes = linkedItemChanges(
+      [link("e1"), link("e2")],
+      [link("e2"), link("e3")],
+    );
+    expect(changes).toEqual({ add: [link("e3")], remove: [link("e1")] });
+    expect(hasLinkedItemChanges(changes)).toBe(true);
+  });
+
+  it("ignores order", () => {
+    const changes = linkedItemChanges(
+      [link("e1"), link("e2")],
+      [link("e2"), link("e1")],
+    );
+    expect(hasLinkedItemChanges(changes)).toBe(false);
+  });
+});

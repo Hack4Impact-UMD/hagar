@@ -1,4 +1,4 @@
-import type { Campaign, UpdateCampaignInput } from "@repo/common";
+import type { Campaign, UpdateCampaignInput, LinkedItem } from "@repo/common";
 import {
   MAX_CAMPAIGN_NAME_LENGTH,
   MAX_CAMPAIGN_NOTES_LENGTH,
@@ -36,7 +36,13 @@ import {
   detailsUpdate,
   hasDetailChanges,
 } from "@frontend/lib/campaign-edit.ts";
-import { errorCode, queryClient, trpc } from "@frontend/lib/trpc.ts";
+import { LinkedContentTab } from "@frontend/components/campaigns-list/edit-campaign-linked-content.tsx";
+import type { LinkedItemChanges } from "@frontend/lib/campaign-linked-content.ts";
+import {
+  hasLinkedItemChanges,
+  linkedItemChanges,
+} from "@frontend/lib/campaign-linked-content.ts";
+import { errorCode, queryClient, trpc, client } from "@frontend/lib/trpc.ts";
 
 type EditCampaignTab = "details" | "linked";
 
@@ -50,7 +56,7 @@ function describeSaveError(error: unknown) {
     case "FORBIDDEN":
       return "You don't have permission to edit campaigns.";
     case "NOT_FOUND":
-      return "This campaign no longer exists.";
+      return "This campaign or one of its linked emails no longer exists.";
     case "BAD_REQUEST":
       return "Check the title, dates and UTM codes, then try again.";
     default:
@@ -68,6 +74,27 @@ function refreshAfterSave(campaignId: string) {
   ]);
 }
 
+type CampaignEdits = {
+  // Null when only links changed, so the details aren't rewritten.
+  details: UpdateCampaignInput | null;
+  links: LinkedItemChanges;
+};
+
+// Details save in one call. Links each have their own procedure, so a failure
+// partway leaves the earlier changes saved. The refresh after any outcome shows
+// what stuck, and the dialog then offers only what's left.
+async function saveCampaignEdits(campaignId: string, edits: CampaignEdits) {
+  if (edits.details) await client.campaigns.update.mutate(edits.details);
+  // One at a time: each is its own transaction on the same document, so
+  // running them together would just make them retry against each other.
+  for (const item of edits.links.add) {
+    await client.campaigns.addLinkedItem.mutate({ campaignId, item });
+  }
+  for (const item of edits.links.remove) {
+    await client.campaigns.removeLinkedItem.mutate({ campaignId, item });
+  }
+}
+
 // Opened from a menu item (list page) or a button (campaign page), so the
 // caller owns `open` rather than this rendering its own trigger.
 export function EditCampaignDialog({
@@ -81,20 +108,19 @@ export function EditCampaignDialog({
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
-  const save = useMutation(
-    trpc.campaigns.update.mutationOptions({
-      // Waiting on the refresh keeps Save pending until the list shows the
-      // new values.
-      onSuccess: async () => {
-        await refreshAfterSave(campaign.campaignId);
-        onOpenChange(false);
-      },
-      onError: (failure) => {
-        // Someone else deleted it, so drop it from the list behind the dialog.
-        if (failure.data?.code === "NOT_FOUND") void refreshCampaigns();
-      },
-    }),
-  );
+  const save = useMutation({
+    mutationFn: (edits: CampaignEdits) =>
+      saveCampaignEdits(campaign.campaignId, edits),
+    // Waiting on the refresh keeps Save pending until the list shows the
+    // new values.
+    onSuccess: async () => {
+      await refreshAfterSave(campaign.campaignId);
+      onOpenChange(false);
+    },
+    // Some changes may have saved before the failure, and a NOT_FOUND may
+    // mean the campaign was deleted, so the list behind needs refreshing.
+    onError: () => void refreshAfterSave(campaign.campaignId),
+  });
 
   return (
     <Dialog
@@ -117,7 +143,7 @@ export function EditCampaignDialog({
           campaign={campaign}
           pending={save.isPending}
           error={save.error ? describeSaveError(save.error) : null}
-          onSave={(update) => save.mutate(update)}
+          onSave={(edits) => save.mutate(edits)}
         />
       </DialogContent>
     </Dialog>
@@ -133,12 +159,20 @@ function EditCampaignBody({
   campaign: Campaign;
   pending: boolean;
   error: string | null;
-  onSave: (update: UpdateCampaignInput) => void;
+  onSave: (edits: CampaignEdits) => void;
 }) {
   const [tab, setTab] = useState<EditCampaignTab>("details");
   const [form, setForm] = useState(() => campaignDetailsForm(campaign));
+  const [linked, setLinked] = useState<LinkedItem[]>(
+    () => campaign.linkedItems,
+  );
+  // Compared with the live campaign, so after a partial save only what didn't
+  // stick counts as a change.
   const update = detailsUpdate(campaign.campaignId, form);
-  const canSave = update !== null && hasDetailChanges(campaign, update);
+  const detailsChanged = update !== null && hasDetailChanges(campaign, update);
+  const links = linkedItemChanges(campaign.linkedItems, linked);
+  const canSave =
+    update !== null && (detailsChanged || hasLinkedItemChanges(links));
 
   return (
     <TabsPrimitive.Root
@@ -150,7 +184,9 @@ function EditCampaignBody({
         className="flex min-h-0 flex-1 flex-col"
         onSubmit={(event) => {
           event.preventDefault();
-          if (canSave && !pending) onSave(update);
+          if (canSave && !pending) {
+            onSave({ details: detailsChanged ? update : null, links });
+          }
         }}
       >
         <DialogHeader className="gap-6 px-8 pt-8">
@@ -189,7 +225,9 @@ function EditCampaignBody({
           value="linked"
           className="min-h-0 flex-1 overflow-y-auto px-8 py-6 outline-none"
         >
-          {/* Linked content list goes here. */}
+          <fieldset disabled={pending}>
+            <LinkedContentTab linked={linked} onChange={setLinked} />
+          </fieldset>
         </TabsPrimitive.Content>
 
         {error ? (
