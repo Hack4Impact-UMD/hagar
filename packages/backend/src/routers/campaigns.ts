@@ -4,6 +4,7 @@ import {
   linkedItemInput,
   setCampaignNotesInput,
   utmCodeInput,
+  updateCampaignInput,
 } from "@repo/common";
 import {
   activeProcedure,
@@ -20,6 +21,7 @@ import {
   removeLinkedItem,
   removeUtmCode,
   setCampaignNotes,
+  updateCampaign,
 } from "@backend/services/campaigns.ts";
 
 // Viewers can read campaigns but not change them.
@@ -37,6 +39,10 @@ export const campaignsRouter = router({
   delete: editorProcedure
     .input(getCampaignInput)
     .mutation(({ ctx, input }) => deleteCampaign(ctx.db, ctx.profile, input)),
+
+  update: editorProcedure
+    .input(updateCampaignInput)
+    .mutation(({ ctx, input }) => updateCampaign(ctx.db, ctx.profile, input)),
 
   setNotes: editorProcedure
     .input(setCampaignNotesInput)

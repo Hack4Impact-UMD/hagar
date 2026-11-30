@@ -13,6 +13,7 @@ import {
   withUtmCode,
   withoutLinkedItem,
   withoutUtmCode,
+  updateCampaignInput,
 } from "@common/campaigns.ts";
 
 const stored = {
@@ -228,5 +229,45 @@ describe("createCampaignInput", () => {
         startDate: "2024-05-01T09:30:00.000Z",
       }),
     ).toBeInstanceOf(type.errors);
+  });
+});
+
+describe("updateCampaignInput", () => {
+  const input = {
+    campaignId: "c-1",
+    name: "Spring launch",
+    notes: "",
+    color: "Blue",
+    startDate: "2024-05-01T00:00:00.000Z",
+    endDate: "2024-06-30T00:00:00.000Z",
+    utmCodes: ["spring", "spring_email"],
+  };
+
+  it("accepts a full set of details, including no UTM codes", () => {
+    expect(updateCampaignInput(input)).not.toBeInstanceOf(type.errors);
+    expect(updateCampaignInput({ ...input, utmCodes: [] })).not.toBeInstanceOf(
+      type.errors,
+    );
+  });
+
+  it("rejects an end date before the start date", () => {
+    expect(
+      updateCampaignInput({ ...input, endDate: "2024-04-30T00:00:00.000Z" }),
+    ).toBeInstanceOf(type.errors);
+  });
+
+  it("rejects the same UTM code twice", () => {
+    expect(
+      updateCampaignInput({ ...input, utmCodes: ["spring", "spring"] }),
+    ).toBeInstanceOf(type.errors);
+  });
+
+  it("rejects fields that can't be edited", () => {
+    expect(updateCampaignInput({ ...input, region: "US" })).toBeInstanceOf(
+      type.errors,
+    );
+    expect(updateCampaignInput({ ...input, linkedItems: [] })).toBeInstanceOf(
+      type.errors,
+    );
   });
 });

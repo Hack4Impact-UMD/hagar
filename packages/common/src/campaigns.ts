@@ -50,6 +50,27 @@ const campaignDay = utcDateString.narrow(
     ctx.mustBe("midnight UTC, like 2026-10-01T00:00:00.000Z"),
 );
 
+// Inputs check this rather than `storedCampaign`, since they are the only way
+// dates get written.
+const datesInOrder = type({
+  startDate: campaignDay,
+  endDate: campaignDay,
+}).narrow(
+  (dates, ctx) =>
+    dates.endDate >= dates.startDate ||
+    ctx.mustBe("a campaign that ends on or after the day it starts"),
+);
+
+// The edit form adds codes one at a time and refuses repeats. This stops a
+// caller sending the same code twice.
+const uniqueUtmCodes = utmCode
+  .array()
+  .narrow(
+    (codes, ctx) =>
+      new Set(codes).size === codes.length ||
+      ctx.mustBe("a list without repeated codes"),
+  );
+
 /** The shape stored at `campaigns/{campaignId}`. `campaignId` is the document id. */
 export const storedCampaign = type({
   name: campaignName,
@@ -147,13 +168,18 @@ export type UtmCodeInput = typeof utmCodeInput.infer;
 // since inputs are the only way dates get written.
 export const createCampaignInput = storedCampaign
   .pick("name", "region", "color", "startDate", "endDate")
-  .onUndeclaredKey("reject")
-  .narrow(
-    (input, ctx) =>
-      input.endDate >= input.startDate ||
-      ctx.mustBe("a campaign that ends on or after the day it starts"),
-  );
+  .and(datesInOrder)
+  .onUndeclaredKey("reject");
 export type CreateCampaignInput = typeof createCampaignInput.infer;
+
+// Region is set when a campaign is created and can't be changed. Links change
+// through `addLinkedItem` and `removeLinkedItem`.
+export const updateCampaignInput = storedCampaign
+  .pick("name", "notes", "color", "startDate", "endDate")
+  .and({ campaignId, utmCodes: uniqueUtmCodes })
+  .and(datesInOrder)
+  .onUndeclaredKey("reject");
+export type UpdateCampaignInput = typeof updateCampaignInput.infer;
 
 export type CampaignDateRange = {
   campaignId: string;
