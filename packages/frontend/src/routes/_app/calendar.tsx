@@ -37,6 +37,47 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
 const EVENT_BAR_COLORS = ["#F59E0B", "#3B9EDB", "#C095E4", "#C75C3B"] as const;
 
+// will get rid of once trpc.ts file is complete, as of now, have these sample events as mocks for the campaign pilled bars
+// will make sure to show the error page if there's an actual isue (i.e. server or 401 with user not signing in, but if it detects a 501 not implemented error, it'll trigger the sample events)
+const SAMPLE_EVENTS: EventInput[] = [
+  {
+    id: "sample-1",
+    title: "November Donor Newsletter",
+    start: "2026-11-04",
+    end: "2026-11-07",
+    allDay: true,
+    extendedProps: {
+      campaignId: "sample-1",
+      region: userRegions[0],
+      color: EVENT_BAR_COLORS[0],
+    },
+  },
+  {
+    id: "sample-2",
+    title: "Giving Tuesday Kickoff",
+    start: "2026-11-18",
+    end: "2026-11-21",
+    allDay: true,
+    extendedProps: {
+      campaignId: "sample-2",
+      region: userRegions[1] ?? userRegions[0],
+      color: EVENT_BAR_COLORS[1],
+    },
+  },
+  {
+    id: "sample-3",
+    title: "Year-End Appeal",
+    start: "2026-11-24",
+    end: "2026-11-26",
+    allDay: true,
+    extendedProps: {
+      campaignId: "sample-3",
+      region: userRegions[0],
+      color: EVENT_BAR_COLORS[2],
+    },
+  },
+];
+
 function currentYearMonth(now = new Date()): string {
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, "0");
@@ -101,17 +142,19 @@ function exclusiveLocalEndDate(utcDate: string): string {
 
 function renderDayCell(arg: DayCellInfo) {
   return (
-    <span
-      className={
-        arg.isToday
-          ? "inline-flex size-7 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
-          : arg.isOther
-            ? "inline-flex size-7 items-center justify-center text-sm font-medium text-muted-foreground"
-            : "inline-flex size-7 items-center justify-center text-sm font-medium text-foreground"
-      }
-    >
-      {arg.dayNumberText}
-    </span>
+    <div className="pt-2 pr-2.5">
+      <span
+        className={
+          arg.isToday
+            ? "inline-flex size-7 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
+            : arg.isOther
+              ? "inline-flex size-7 items-center justify-center text-sm font-medium text-muted-foreground"
+              : "inline-flex size-7 items-center justify-center text-sm font-medium text-foreground"
+        }
+      >
+        {arg.dayNumberText}
+      </span>
+    </div>
   );
 }
 
@@ -130,7 +173,8 @@ function renderCampaignEvent(arg: EventDisplayInfo) {
           to={`/campaigns/${campaignId}` as "/campaigns"}
           data-testid={`campaign-event-${campaignId}`}
           style={{ backgroundColor: color }}
-          className="flex h-6.5 w-full items-center truncate rounded-full px-3 text-sm leading-none font-semibold text-white transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+
+          className="mx-2 flex h-6.5 w-[calc(100%-1rem)] items-center truncate rounded-full px-3 text-sm leading-none font-semibold text-white transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <span className="truncate">{title}</span>
         </Link>
@@ -179,9 +223,21 @@ function CalendarPage() {
     void campaignsQuery.refetch();
     void emailsQuery.refetch();
   };
+  // if the http status error is 501, then use the events sample data, otherwise return an [] to make sure not to show the error on the actual frontend 
+  const isEmailsNotImplemented =
+    emailsQuery.isError &&
+    (emailsQuery.error?.data?.code === "NOT_IMPLEMENTED" ||
+      emailsQuery.error?.data?.httpStatus === 501 ||
+      emailsQuery.error?.message?.toLowerCase().includes("not implemented"));
 
   const events = useMemo<EventInput[]>(() => {
+    if (isEmailsNotImplemented) {
+      return region
+        ? SAMPLE_EVENTS.filter((e) => e.extendedProps?.region === region)
+        : SAMPLE_EVENTS;
+    }
     if (!campaignsQuery.data || !emailsQuery.data) return [];
+
     const filteredCampaigns = region
       ? campaignsQuery.data.filter((c) => c.region === region)
       : campaignsQuery.data;
@@ -201,7 +257,6 @@ function CalendarPage() {
             start: toLocalDateString(new Date(range.startDate)),
             end: exclusiveLocalEndDate(range.endDate),
             allDay: true,
-            color,
             extendedProps: {
               campaignId: campaign.campaignId,
               region: campaign.region,
@@ -211,15 +266,18 @@ function CalendarPage() {
         ];
       },
     );
-  }, [campaignsQuery.data, emailsQuery.data, region]);
+  }, [campaignsQuery.data, emailsQuery.data, isEmailsNotImplemented, region]);
 
-  const isLoading = campaignsQuery.isLoading || emailsQuery.isLoading;
-  const isError = campaignsQuery.isError || emailsQuery.isError;
+  const isLoading =
+    campaignsQuery.isLoading ||
+    (emailsQuery.isLoading && !isEmailsNotImplemented);
+  const isError =
+    campaignsQuery.isError || (emailsQuery.isError && !isEmailsNotImplemented);
 
   return (
     <TooltipProvider>
-      <main className="flex flex-1 flex-col px-6 pt-8 pb-4 md:px-10">
-        <header className="mb-4">
+      <main className="flex h-dvh flex-1 flex-col overflow-hidden px-6 pt-8 pb-4 md:pr-10 md:pl-14">
+        <header className="mb-6">
           <h1
             data-testid="calendar"
             className="text-[2.1875rem] leading-[normal] font-bold text-foreground"
@@ -230,7 +288,7 @@ function CalendarPage() {
 
         <section
           aria-label="Calendar controls"
-          className="mb-4 flex flex-wrap items-center justify-between gap-4"
+          className="mb-5 flex flex-wrap items-center justify-between gap-4"
         >
           <div className="flex items-center gap-2">
             <Button
@@ -325,7 +383,7 @@ function CalendarPage() {
           <div
             data-testid="calendar-grid"
             data-count={events.length}
-            className="hagar-calendar overflow-hidden rounded-2xl border border-border bg-background"
+            className="hagar-calendar flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-background"
           >
             <FullCalendar
               ref={calendarRef}
@@ -333,12 +391,11 @@ function CalendarPage() {
               initialView="dayGridMonth"
               initialDate={monthStartDate(month)}
               headerToolbar={false}
-              height="auto"
+              height="100%"
               dayMaxEvents={3}
               fixedWeekCount={false}
               dayHeaderClass="py-2.5 text-sm font-semibold text-foreground"
-              dayCellClass="min-h-20"
-              blockEventClass="rounded-full border-0"
+              blockEventClass="hagar-event-bar rounded-full border-0 bg-transparent shadow-none"
               dayCellTopContent={renderDayCell}
               eventContent={renderCampaignEvent}
               events={events}

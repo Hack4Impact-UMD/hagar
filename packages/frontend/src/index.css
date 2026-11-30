@@ -186,7 +186,29 @@
 .hagar-calendar [role="columnheader"] > * {
   justify-content: flex-start;
   padding-inline: 0.75rem;
-  padding-block: 0.805rem;
+  padding-block: 0.55rem;
+}
+
+/* Make FullCalendar's root fill the flex wrapper cleanly */
+.hagar-calendar > div {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Strip FullCalendar's default square background/border on event wrappers */
+.hagar-calendar a[data-event-id],
+.hagar-calendar [data-event-id] {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+/* accidental orange border around the pilled campaign bars so I just got rid of it */
+.hagar-calendar .hagar-event-bar,
+.hagar-calendar .hagar-event-bar:hover {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 
 /* Cap FullCalendar's portaled "+N more" popover width so long titles truncate */
