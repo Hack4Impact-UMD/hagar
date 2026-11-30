@@ -3,11 +3,7 @@ import type {
   CreateCampaignInput,
   UserRegion,
 } from "@repo/common";
-import {
-  MAX_CAMPAIGN_NAME_LENGTH,
-  userRegions,
-  campaignColors,
-} from "@repo/common";
+import { MAX_CAMPAIGN_NAME_LENGTH, userRegions } from "@repo/common";
 import { CircleNotchIcon, PlusCircleIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { useId, useState } from "react";
@@ -29,14 +25,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@frontend/components/ui/select.tsx";
+import {
+  CampaignColorSelect,
+  FIELD_BOX,
+  FIELD_LABEL,
+} from "@frontend/components/campaigns-list/campaign-form-fields.tsx";
 import { trpc } from "@frontend/lib/trpc.ts";
 import { refreshCampaigns } from "@frontend/components/campaigns-list/refresh-campaigns.ts";
-import { CAMPAIGN_COLOR_CLASS } from "@frontend/lib/campaign-colors.ts";
 import { dayToCampaignDate } from "@frontend/lib/campaign-dates.ts";
-
-const FIELD_LABEL = "flex flex-col gap-1.5 text-sm text-[#464646]";
-const FIELD_BOX =
-  "h-9 rounded-md border-[#D9D4CE] px-3 text-sm text-[#1F1F1F] shadow-none md:text-sm";
 
 function describeCreateError(error: { data?: { code?: string } | null }) {
   switch (error.data?.code) {
@@ -180,30 +176,13 @@ function AddCampaignForm({
 
           <div className={FIELD_LABEL}>
             <span id={`${id}-color`}>Calendar color</span>
-            <Select
+            <CampaignColorSelect
               value={color}
-              onValueChange={(next) => setColor(next as CampaignColor)}
+              onChange={setColor}
               disabled={pending}
-            >
-              <SelectTrigger
-                className={`w-full data-[size=default]:h-9 ${FIELD_BOX}`}
-                aria-labelledby={`${id}-color`}
-                data-testid="add-campaign-color"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper">
-                {campaignColors.map((option) => (
-                  <SelectItem key={option} value={option}>
-                    <span
-                      aria-hidden="true"
-                      className={`size-3 rounded-full ${CAMPAIGN_COLOR_CLASS[option]}`}
-                    />
-                    {option}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              labelledBy={`${id}-color`}
+              testId="add-campaign-color"
+            />
           </div>
         </div>
 
