@@ -1,5 +1,13 @@
-import type { UserRegion } from "@repo/common";
-import { MAX_CAMPAIGN_NAME_LENGTH, userRegions } from "@repo/common";
+import type {
+  CampaignColor,
+  CreateCampaignInput,
+  UserRegion,
+} from "@repo/common";
+import {
+  MAX_CAMPAIGN_NAME_LENGTH,
+  userRegions,
+  campaignColors,
+} from "@repo/common";
 import { CircleNotchIcon, PlusCircleIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { useId, useState } from "react";
@@ -23,6 +31,8 @@ import {
 } from "@frontend/components/ui/select.tsx";
 import { trpc } from "@frontend/lib/trpc.ts";
 import { refreshCampaigns } from "@frontend/components/campaigns-list/refresh-campaigns.ts";
+import { CAMPAIGN_COLOR_CLASS } from "@frontend/lib/campaign-colors.ts";
+import { dayToCampaignDate } from "@frontend/lib/campaign-dates.ts";
 
 const FIELD_LABEL = "flex flex-col gap-1.5 text-sm text-[#464646]";
 const FIELD_BOX =
@@ -33,7 +43,7 @@ function describeCreateError(error: { data?: { code?: string } | null }) {
     case "FORBIDDEN":
       return "You don't have permission to add campaigns.";
     case "BAD_REQUEST":
-      return "Check the name and region, then try again.";
+      return "Check the name, region and dates, then try again.";
     default:
       return "Couldn't add the campaign. Please try again.";
   }
@@ -98,20 +108,34 @@ function AddCampaignForm({
 }: {
   pending: boolean;
   error: string | null;
-  onSubmit: (input: { name: string; region: UserRegion }) => void;
+  onSubmit: (input: CreateCampaignInput) => void;
 }) {
   const [name, setName] = useState("");
   const [region, setRegion] = useState<UserRegion | undefined>();
+  const [color, setColor] = useState<CampaignColor>("Blue");
+  const [startDay, setStartDay] = useState("");
+  const [endDay, setEndDay] = useState("");
   const id = useId();
   // A name of only spaces would show up as a blank row in the table.
   const trimmed = name.trim();
-  const ready = trimmed !== "" && region !== undefined;
+  const bothDays = startDay !== "" && endDay !== "";
+  // Days from a date input are YYYY-MM-DD, so they compare in date order.
+  const endsBeforeStart = bothDays && endDay < startDay;
+  const ready =
+    trimmed !== "" && region !== undefined && bothDays && !endsBeforeStart;
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready) onSubmit({ name: trimmed, region });
+        if (!ready) return;
+        onSubmit({
+          name: trimmed,
+          region,
+          color,
+          startDate: dayToCampaignDate(startDay),
+          endDate: dayToCampaignDate(endDay),
+        });
       }}
     >
       <fieldset disabled={pending} className="flex flex-col gap-5">
@@ -129,29 +153,94 @@ function AddCampaignForm({
           />
         </label>
 
-        <div className={FIELD_LABEL}>
-          <span id={`${id}-region`}>Region</span>
-          <Select
-            value={region ?? ""}
-            onValueChange={(next) => setRegion(next as UserRegion)}
-            disabled={pending}
-          >
-            <SelectTrigger
-              className={`w-full data-[size=default]:h-9 ${FIELD_BOX}`}
-              aria-labelledby={`${id}-region`}
-              data-testid="add-campaign-region"
+        <div className="grid grid-cols-2 gap-3">
+          <div className={FIELD_LABEL}>
+            <span id={`${id}-region`}>Region</span>
+            <Select
+              value={region ?? ""}
+              onValueChange={(next) => setRegion(next as UserRegion)}
+              disabled={pending}
             >
-              <SelectValue placeholder="Select a region" />
-            </SelectTrigger>
-            <SelectContent position="popper">
-              {userRegions.map((option) => (
-                <SelectItem key={option} value={option}>
-                  {option}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              <SelectTrigger
+                className={`w-full data-[size=default]:h-9 ${FIELD_BOX}`}
+                aria-labelledby={`${id}-region`}
+                data-testid="add-campaign-region"
+              >
+                <SelectValue placeholder="Select a region" />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                {userRegions.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className={FIELD_LABEL}>
+            <span id={`${id}-color`}>Calendar color</span>
+            <Select
+              value={color}
+              onValueChange={(next) => setColor(next as CampaignColor)}
+              disabled={pending}
+            >
+              <SelectTrigger
+                className={`w-full data-[size=default]:h-9 ${FIELD_BOX}`}
+                aria-labelledby={`${id}-color`}
+                data-testid="add-campaign-color"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                {campaignColors.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    <span
+                      aria-hidden="true"
+                      className={`size-3 rounded-full ${CAMPAIGN_COLOR_CLASS[option]}`}
+                    />
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label htmlFor={`${id}-start`} className={FIELD_LABEL}>
+            Start date
+            <Input
+              id={`${id}-start`}
+              type="date"
+              required
+              value={startDay}
+              onChange={(event) => setStartDay(event.target.value)}
+              data-testid="add-campaign-start"
+              className={FIELD_BOX}
+            />
+          </label>
+          <label htmlFor={`${id}-end`} className={FIELD_LABEL}>
+            End date
+            <Input
+              id={`${id}-end`}
+              type="date"
+              required
+              min={startDay || undefined}
+              value={endDay}
+              onChange={(event) => setEndDay(event.target.value)}
+              aria-invalid={endsBeforeStart || undefined}
+              aria-describedby={endsBeforeStart ? `${id}-end-error` : undefined}
+              data-testid="add-campaign-end"
+              className={FIELD_BOX}
+            />
+          </label>
+        </div>
+        {endsBeforeStart ? (
+          <p id={`${id}-end-error`} className="-mt-3 text-sm text-destructive">
+            End date must be on or after the start date.
+          </p>
+        ) : null}
 
         {error ? (
           <p
