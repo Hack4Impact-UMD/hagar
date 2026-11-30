@@ -10,6 +10,8 @@ import {
 } from "@frontend/components/ui/dropdown-menu.tsx";
 import { trpc } from "@frontend/lib/trpc.ts";
 import { refreshCampaigns } from "@frontend/components/campaigns-list/refresh-campaigns.ts";
+import type { Campaign } from "@repo/common";
+import { EditCampaignDialog } from "@frontend/components/campaigns-list/edit-campaign-dialog.tsx";
 
 function describeDeleteError(error: { data?: { code?: string } | null }) {
   return error.data?.code === "FORBIDDEN"
@@ -17,14 +19,11 @@ function describeDeleteError(error: { data?: { code?: string } | null }) {
     : "Couldn't delete the campaign. Please try again.";
 }
 
-// A row's ⋮ button, its menu, and the confirmation before deleting. Only render it for people who can edit.
-export function CampaignRowMenu({
-  campaignId,
-  name,
-}: {
-  campaignId: string;
-  name: string;
-}) {
+// A row's ⋮ button, its menu, the edit dialog, and the confirmation before
+// deleting. Only render it for people who can edit.
+export function CampaignRowMenu({ campaign }: { campaign: Campaign }) {
+  const { campaignId, name } = campaign;
+  const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const actionsRef = useRef<HTMLButtonElement>(null);
@@ -61,6 +60,13 @@ export function CampaignRowMenu({
           className="min-w-36 rounded-md border-[#D9D4CE] bg-white p-1"
         >
           <DropdownMenuItem
+            data-testid={`campaign-edit-${campaignId}`}
+            onSelect={() => setEditing(true)}
+            className="cursor-pointer text-sm text-[#1F1F1F] focus:bg-[#F1DED2]"
+          >
+            Edit
+          </DropdownMenuItem>
+          <DropdownMenuItem
             data-testid={`campaign-delete-${campaignId}`}
             onSelect={() => {
               setError(null);
@@ -72,7 +78,17 @@ export function CampaignRowMenu({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-
+      <EditCampaignDialog
+        campaign={campaign}
+        open={editing}
+        onOpenChange={setEditing}
+        // Opened from a menu item, so Radix has nowhere to send focus back
+        // to on close. Same fix as the delete confirmation below.
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          actionsRef.current?.focus();
+        }}
+      />
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}

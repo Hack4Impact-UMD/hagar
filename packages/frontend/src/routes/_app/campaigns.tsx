@@ -97,7 +97,7 @@ function Campaigns() {
   const clearFilters = () => setSearch((prev) => ({ sort: prev.sort }));
   const sortProps = { sort, onToggleSort: toggleSort };
   const failed = campaigns.isError || emails.isError || rows === null;
-
+  
   let body: ReactNode;
   if (failed) {
     body = (

@@ -89,12 +89,7 @@ function CampaignTableRow({
         </span>
       </TableCell>
       <TableCell className={CELL_PADDING}>
-        {canEdit ? (
-          <CampaignRowMenu
-            campaignId={campaign.campaignId}
-            name={campaign.name}
-          />
-        ) : null}
+        {canEdit ? <CampaignRowMenu campaign={campaign} /> : null}
       </TableCell>
     </TableRow>
   );
