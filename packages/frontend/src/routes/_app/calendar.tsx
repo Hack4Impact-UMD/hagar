@@ -223,7 +223,7 @@ function CalendarPage() {
     void campaignsQuery.refetch();
     void emailsQuery.refetch();
   };
-  // if the http status error is 501, then use the events sample data, otherwise return an [] to make sure not to show the error on the actual frontend 
+  // if the http status error is 501, then use the events sample data, otherwise return an [] to make sure not to show the error on the actual frontend
   const isEmailsNotImplemented =
     emailsQuery.isError &&
     (emailsQuery.error?.data?.code === "NOT_IMPLEMENTED" ||
