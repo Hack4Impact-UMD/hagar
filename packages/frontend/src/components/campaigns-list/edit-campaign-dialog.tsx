@@ -1,6 +1,17 @@
-import type { Campaign } from "@repo/common";
+import type { Campaign, UpdateCampaignInput } from "@repo/common";
+import {
+  MAX_CAMPAIGN_NAME_LENGTH,
+  MAX_CAMPAIGN_NOTES_LENGTH,
+} from "@repo/common";
+import {
+  CircleNotchIcon,
+  WarningCircleIcon,
+  XIcon,
+} from "@phosphor-icons/react";
+import { cn } from "cn";
+import { useMutation } from "@tanstack/react-query";
 import { Tabs as TabsPrimitive } from "radix-ui";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@frontend/components/ui/button.tsx";
 import {
   Dialog,
@@ -10,6 +21,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@frontend/components/ui/dialog.tsx";
+import { Input } from "@frontend/components/ui/input.tsx";
+import {
+  CampaignColorSelect,
+  FIELD_BOX,
+  FIELD_LABEL,
+  UTM_CODE_MAX_LENGTH,
+} from "@frontend/components/campaigns-list/campaign-form-fields.tsx";
+import { refreshCampaigns } from "@frontend/components/campaigns-list/refresh-campaigns.ts";
+import type { CampaignDetailsForm } from "@frontend/lib/campaign-edit.ts";
+import {
+  addUtmCode,
+  campaignDetailsForm,
+  detailsUpdate,
+  hasDetailChanges,
+} from "@frontend/lib/campaign-edit.ts";
+import { errorCode, queryClient, trpc } from "@frontend/lib/trpc.ts";
 
 type EditCampaignTab = "details" | "linked";
 
@@ -17,6 +44,29 @@ type EditCampaignTab = "details" | "linked";
 // drawn with `after:` instead of the tab's own bottom border.
 const TAB_TRIGGER =
   "relative cursor-pointer pb-1 text-[0.9375rem] text-[#6B6B6B] outline-none after:absolute after:inset-x-0 after:top-[calc(100%+5px)] after:h-[2px] after:rounded-full data-[state=active]:font-semibold data-[state=active]:text-[#1C1917] data-[state=active]:after:bg-primary focus-visible:ring-2 focus-visible:ring-ring/50";
+
+function describeSaveError(error: unknown) {
+  switch (errorCode(error)) {
+    case "FORBIDDEN":
+      return "You don't have permission to edit campaigns.";
+    case "NOT_FOUND":
+      return "This campaign no longer exists.";
+    case "BAD_REQUEST":
+      return "Check the title, dates and UTM codes, then try again.";
+    default:
+      return "Couldn't save the campaign. Please try again.";
+  }
+}
+
+function refreshAfterSave(campaignId: string) {
+  return Promise.all([
+    refreshCampaigns(),
+    // The campaign page reads one campaign rather than the list.
+    queryClient.invalidateQueries({
+      queryKey: trpc.campaigns.get.queryKey({ campaignId }),
+    }),
+  ]);
+}
 
 // Opened from a menu item (list page) or a button (campaign page), so the
 // caller owns `open` rather than this rendering its own trigger.
@@ -31,8 +81,31 @@ export function EditCampaignDialog({
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
+  const save = useMutation(
+    trpc.campaigns.update.mutationOptions({
+      // Waiting on the refresh keeps Save pending until the list shows the
+      // new values.
+      onSuccess: async () => {
+        await refreshAfterSave(campaign.campaignId);
+        onOpenChange(false);
+      },
+      onError: (failure) => {
+        // Someone else deleted it, so drop it from the list behind the dialog.
+        if (failure.data?.code === "NOT_FOUND") void refreshCampaigns();
+      },
+    }),
+  );
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        // Escape and the overlay would otherwise close it mid-save.
+        if (save.isPending) return;
+        if (!next) save.reset();
+        onOpenChange(next);
+      }}
+    >
       <DialogContent
         data-testid="edit-campaign-dialog"
         onCloseAutoFocus={onCloseAutoFocus}
@@ -40,94 +113,320 @@ export function EditCampaignDialog({
         className="flex h-[min(720px,calc(100dvh-2rem))] flex-col gap-0 p-0 sm:max-w-[640px]"
       >
         {/* Content unmounts on close, so each open starts from the saved campaign. */}
-        <EditCampaignBody campaign={campaign} />
+        <EditCampaignBody
+          campaign={campaign}
+          pending={save.isPending}
+          error={save.error ? describeSaveError(save.error) : null}
+          onSave={(update) => save.mutate(update)}
+        />
       </DialogContent>
     </Dialog>
   );
 }
 
-function EditCampaignBody({ campaign }: { campaign: Campaign }) {
+function EditCampaignBody({
+  campaign,
+  pending,
+  error,
+  onSave,
+}: {
+  campaign: Campaign;
+  pending: boolean;
+  error: string | null;
+  onSave: (update: UpdateCampaignInput) => void;
+}) {
   const [tab, setTab] = useState<EditCampaignTab>("details");
-  const linkedCount = campaign.linkedItems.length;
+  const [form, setForm] = useState(() => campaignDetailsForm(campaign));
+  const update = detailsUpdate(campaign.campaignId, form);
+  const canSave = update !== null && hasDetailChanges(campaign, update);
 
   return (
     <TabsPrimitive.Root
+      asChild
       value={tab}
       onValueChange={(next) => setTab(next as EditCampaignTab)}
-      className="flex min-h-0 flex-1 flex-col"
     >
-      <DialogHeader className="gap-6 px-8 pt-8">
-        <DialogTitle className="text-2xl leading-normal font-medium text-black">
-          Edit Campaign
-        </DialogTitle>
-        <TabsPrimitive.List className="flex gap-7 border-b border-[#E5E5E5] -mx-8 px-8">
-          <TabsPrimitive.Trigger value="details" className={TAB_TRIGGER}>
-            Details
-          </TabsPrimitive.Trigger>
-          <TabsPrimitive.Trigger
-            value="linked"
-            data-testid="edit-campaign-linked-tab"
-            className={`${TAB_TRIGGER} inline-flex items-center gap-2`}
-          >
-            Linked content
-            <span className="rounded-full bg-[#F9F6F1] px-2 text-xs leading-5 text-[#6B6B6B] in-data-[state=active]:bg-primary in-data-[state=active]:text-primary-foreground">
-              {linkedCount}
-            </span>
-          </TabsPrimitive.Trigger>
-        </TabsPrimitive.List>
-      </DialogHeader>
-
-      <TabsPrimitive.Content
-        value="details"
-        className="min-h-0 flex-1 overflow-y-auto px-8 py-6 outline-none"
+      <form
+        className="flex min-h-0 flex-1 flex-col"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (canSave && !pending) onSave(update);
+        }}
       >
-        {/* Details form goes here. */}
-      </TabsPrimitive.Content>
-      <TabsPrimitive.Content
-        value="linked"
-        className="min-h-0 flex-1 overflow-y-auto px-8 py-6 outline-none"
-      >
-        {/* Linked content list goes here. */}
-      </TabsPrimitive.Content>
+        <DialogHeader className="gap-6 px-8 pt-8">
+          <DialogTitle className="text-2xl leading-normal font-medium text-black">
+            Edit Campaign
+          </DialogTitle>
+          <TabsPrimitive.List className="-mx-8 flex gap-7 border-b border-[#E5E5E5] px-8">
+            <TabsPrimitive.Trigger value="details" className={TAB_TRIGGER}>
+              Details
+            </TabsPrimitive.Trigger>
+            <TabsPrimitive.Trigger
+              value="linked"
+              data-testid="edit-campaign-linked-tab"
+              className={`${TAB_TRIGGER} inline-flex items-center gap-2`}
+            >
+              Linked content
+              <span className="rounded-full bg-[#F9F6F1] px-2 text-xs leading-5 text-[#6B6B6B] in-data-[state=active]:bg-primary in-data-[state=active]:text-primary-foreground">
+                {campaign.linkedItems.length}
+              </span>
+            </TabsPrimitive.Trigger>
+          </TabsPrimitive.List>
+        </DialogHeader>
 
-      <DialogFooter className="items-center px-8 pb-8 sm:justify-between">
-        {/* Design only shows delete on the Details tab. Keeps the slot so
-            Cancel/Save don't shift between tabs. */}
-        <div>
-          {tab === "details" ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              data-testid="edit-campaign-delete"
-              className="text-sm text-destructive hover:bg-destructive/10 hover:text-destructive"
-            >
-              Delete campaign
-            </Button>
-          ) : null}
-        </div>
-        <div className="flex gap-2">
-          <DialogClose asChild>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="rounded-sm border-primary bg-white text-sm text-primary hover:bg-primary/10 hover:text-primary"
-            >
-              Cancel
-            </Button>
-          </DialogClose>
-          <Button
-            type="button"
-            size="sm"
-            disabled
-            data-testid="edit-campaign-save"
-            className="min-w-36 rounded-sm bg-primary text-sm text-primary-foreground hover:bg-primary/90"
+        <TabsPrimitive.Content
+          value="details"
+          className="min-h-0 flex-1 overflow-y-auto px-8 py-6 outline-none"
+        >
+          <fieldset disabled={pending}>
+            <DetailsFields
+              form={form}
+              onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
+            />
+          </fieldset>
+        </TabsPrimitive.Content>
+        <TabsPrimitive.Content
+          value="linked"
+          className="min-h-0 flex-1 overflow-y-auto px-8 py-6 outline-none"
+        >
+          {/* Linked content list goes here. */}
+        </TabsPrimitive.Content>
+
+        {error ? (
+          <p
+            role="alert"
+            data-testid="edit-campaign-error"
+            className="px-8 pb-3 text-sm leading-normal text-destructive"
           >
-            Save
-          </Button>
-        </div>
-      </DialogFooter>
+            {error}
+          </p>
+        ) : null}
+
+        <DialogFooter className="items-center border-t border-[#E5E5E5] px-8 py-6 sm:justify-between">
+          {/* Keeps its slot on both tabs so Cancel and Save don't shift. */}
+          <div>
+            {tab === "details" ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={pending}
+                data-testid="edit-campaign-delete"
+                className="text-sm text-destructive hover:bg-destructive/10 hover:text-destructive"
+              >
+                Delete campaign
+              </Button>
+            ) : null}
+          </div>
+          <div className="flex gap-2">
+            <DialogClose asChild>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={pending}
+                className="rounded-sm border-primary bg-white text-sm text-primary hover:bg-primary/10 hover:text-primary"
+              >
+                Cancel
+              </Button>
+            </DialogClose>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={!canSave || pending}
+              data-testid="edit-campaign-save"
+              className="min-w-36 rounded-sm bg-primary text-sm text-primary-foreground hover:bg-primary/90"
+            >
+              {pending ? <CircleNotchIcon className="animate-spin" /> : null}
+              Save
+            </Button>
+          </div>
+        </DialogFooter>
+      </form>
     </TabsPrimitive.Root>
+  );
+}
+
+function DetailsFields({
+  form,
+  onChange,
+}: {
+  form: CampaignDetailsForm;
+  onChange: (patch: Partial<CampaignDetailsForm>) => void;
+}) {
+  const id = useId();
+  const endsBeforeStart =
+    form.startDay !== "" && form.endDay !== "" && form.endDay < form.startDay;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="grid grid-cols-[1fr_11rem] gap-3">
+        <label htmlFor={`${id}-name`} className={FIELD_LABEL}>
+          Title
+          <Input
+            id={`${id}-name`}
+            required
+            maxLength={MAX_CAMPAIGN_NAME_LENGTH}
+            value={form.name}
+            onChange={(event) => onChange({ name: event.target.value })}
+            data-testid="edit-campaign-name"
+            className={FIELD_BOX}
+          />
+        </label>
+        <div className={FIELD_LABEL}>
+          <span id={`${id}-color`}>Calendar color</span>
+          <CampaignColorSelect
+            value={form.color}
+            onChange={(color) => onChange({ color })}
+            labelledBy={`${id}-color`}
+            testId="edit-campaign-color"
+          />
+        </div>
+      </div>
+
+      <label
+        htmlFor={`${id}-notes`}
+        className={cn(FIELD_LABEL, "text-[#6B6B6B]")}
+      >
+        Description
+        <textarea
+          id={`${id}-notes`}
+          rows={4}
+          maxLength={MAX_CAMPAIGN_NOTES_LENGTH}
+          value={form.notes}
+          onChange={(event) => onChange({ notes: event.target.value })}
+          placeholder="Describe the goal of this campaign"
+          data-testid="edit-campaign-notes"
+          className="min-h-24 resize-y rounded-md border border-[#D9D4CE] px-3 py-2 text-sm text-[#60646C] outline-none placeholder:text-[#6B6B6B] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+        />
+      </label>
+
+      <div className="grid grid-cols-2 gap-3">
+        <label htmlFor={`${id}-start`} className={FIELD_LABEL}>
+          Start date
+          <Input
+            id={`${id}-start`}
+            type="date"
+            required
+            value={form.startDay}
+            onChange={(event) => onChange({ startDay: event.target.value })}
+            data-testid="edit-campaign-start"
+            className={FIELD_BOX}
+          />
+        </label>
+        <label htmlFor={`${id}-end`} className={FIELD_LABEL}>
+          End date
+          <Input
+            id={`${id}-end`}
+            type="date"
+            required
+            min={form.startDay || undefined}
+            value={form.endDay}
+            onChange={(event) => onChange({ endDay: event.target.value })}
+            aria-invalid={endsBeforeStart || undefined}
+            aria-describedby={endsBeforeStart ? `${id}-end-error` : undefined}
+            data-testid="edit-campaign-end"
+            className={FIELD_BOX}
+          />
+        </label>
+      </div>
+      {endsBeforeStart ? (
+        <p id={`${id}-end-error`} className="-mt-3 text-sm text-destructive">
+          End date must be on or after the start date.
+        </p>
+      ) : null}
+
+      <UtmCodesField
+        codes={form.utmCodes}
+        onChange={(utmCodes) => onChange({ utmCodes })}
+      />
+    </div>
+  );
+}
+
+function UtmCodesField({
+  codes,
+  onChange,
+}: {
+  codes: string[];
+  onChange: (codes: string[]) => void;
+}) {
+  const id = useId();
+  const [typed, setTyped] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  // Runs on Enter and when the box loses focus, so a code typed just before
+  // clicking Save is still added.
+  const commit = () => {
+    const result = addUtmCode(codes, typed);
+    setError(result.error);
+    if (result.error !== null) return;
+    if (result.codes.length !== codes.length) onChange(result.codes);
+    setTyped("");
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={`${id}-utm`} className={FIELD_LABEL}>
+        UTM code
+        <Input
+          id={`${id}-utm`}
+          maxLength={UTM_CODE_MAX_LENGTH}
+          value={typed}
+          onChange={(event) => {
+            setTyped(event.target.value);
+            setError(null);
+          }}
+          onKeyDown={(event) => {
+            // The whole dialog is one form, so Enter here would otherwise save.
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            commit();
+          }}
+          onBlur={commit}
+          aria-describedby={`${id}-utm-hint`}
+          aria-invalid={error !== null || undefined}
+          data-testid="edit-campaign-utm"
+          className={FIELD_BOX}
+        />
+      </label>
+      <p id={`${id}-utm-hint`} className="text-xs text-[#6B6B6B]">
+        Add UTM codes to find content linked to this campaign.
+      </p>
+
+      {codes.length > 0 ? (
+        <ul aria-label="UTM codes" className="flex flex-wrap gap-2">
+          {codes.map((code) => (
+            <li
+              key={code}
+              className="inline-flex items-center gap-1 rounded-full bg-primary/15 py-0.5 pr-1.5 pl-2.5 text-xs font-medium text-primary"
+            >
+              {code}
+              <button
+                type="button"
+                aria-label={`Remove ${code}`}
+                onClick={() =>
+                  onChange(codes.filter((other) => other !== code))
+                }
+                className="flex size-4 cursor-pointer items-center justify-center rounded-full hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                <XIcon weight="bold" className="size-2.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {error ? (
+        <p
+          role="alert"
+          data-testid="edit-campaign-utm-error"
+          className="flex items-center gap-1.5 text-xs text-destructive"
+        >
+          <WarningCircleIcon className="size-4" />
+          {error}
+        </p>
+      ) : null}
+    </div>
   );
 }

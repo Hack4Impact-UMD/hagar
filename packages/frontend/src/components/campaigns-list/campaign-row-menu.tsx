@@ -1,4 +1,4 @@
-import { DotsThreeVerticalIcon } from "@phosphor-icons/react";
+import { DotsThreeVerticalIcon, NotePencilIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ConfirmDialog } from "@frontend/components/confirm-dialog.tsx";
@@ -65,6 +65,10 @@ export function CampaignRowMenu({ campaign }: { campaign: Campaign }) {
             className="cursor-pointer text-sm text-[#1F1F1F] focus:bg-[#F1DED2]"
           >
             Edit
+            <NotePencilIcon
+              aria-hidden="true"
+              className="ml-auto size-4 text-[#1C1917]"
+            />
           </DropdownMenuItem>
           <DropdownMenuItem
             data-testid={`campaign-delete-${campaignId}`}
