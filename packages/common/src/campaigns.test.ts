@@ -18,6 +18,9 @@ import {
 const stored = {
   name: "Spring launch",
   region: "US",
+  color: "Green",
+  startDate: "2024-05-01T00:00:00.000Z",
+  endDate: "2024-06-30T00:00:00.000Z",
   notes: "Targets returning donors",
   updatedAt: "2024-05-01T12:30:00.000Z",
   utmCodes: ["spring_launch", "spring_launch_email"],
@@ -36,7 +39,14 @@ describe("campaign procedure inputs", () => {
       }),
       linkedItemInput({ campaignId: "c-1", item: { ...item, extra: 1 } }),
       utmCodeInput({ campaignId: "c-1", utmCode: "x", extra: 1 }),
-      createCampaignInput({ name: "x", region: "US", linkedItems: [] }),
+      createCampaignInput({
+        name: "x",
+        region: "US",
+        color: "Blue",
+        startDate: stored.startDate,
+        endDate: stored.endDate,
+        linkedItems: [],
+      }),
     ]) {
       expect(result).toBeInstanceOf(type.errors);
     }
@@ -187,5 +197,36 @@ describe("campaignDateRanges", () => {
         endDate: "2024-04-01T09:00:00.000Z",
       },
     ]);
+  });
+});
+
+describe("createCampaignInput", () => {
+  const input = {
+    name: "Spring launch",
+    region: "US",
+    color: "Blue",
+    startDate: "2024-05-01T00:00:00.000Z",
+    endDate: "2024-06-30T00:00:00.000Z",
+  };
+
+  it("accepts a campaign that starts and ends on the same day", () => {
+    expect(
+      createCampaignInput({ ...input, endDate: input.startDate }),
+    ).not.toBeInstanceOf(type.errors);
+  });
+
+  it("rejects an end date before the start date", () => {
+    expect(
+      createCampaignInput({ ...input, endDate: "2024-04-30T00:00:00.000Z" }),
+    ).toBeInstanceOf(type.errors);
+  });
+
+  it("rejects dates that aren't midnight UTC", () => {
+    expect(
+      createCampaignInput({
+        ...input,
+        startDate: "2024-05-01T09:30:00.000Z",
+      }),
+    ).toBeInstanceOf(type.errors);
   });
 });

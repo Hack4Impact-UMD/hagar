@@ -31,12 +31,35 @@ export const MAX_CAMPAIGN_NOTES_LENGTH = 10_000;
 const campaignNotes = type("string").atMostLength(MAX_CAMPAIGN_NOTES_LENGTH);
 const utmCode = type("1 <= string <= 500");
 
+export const campaignColors = [
+  "Blue",
+  "Purple",
+  "Yellow",
+  "Pink",
+  "Orange",
+  "Green",
+] as const;
+export const campaignColor = type.enumerated(...campaignColors);
+export type CampaignColor = typeof campaignColor.infer;
+
+// A whole day, kept as UTC midnight so it shows as the same date in every
+// time zone.
+const campaignDay = utcDateString.narrow(
+  (value, ctx) =>
+    value.endsWith("T00:00:00.000Z") ||
+    ctx.mustBe("midnight UTC, like 2026-10-01T00:00:00.000Z"),
+);
+
 /** The shape stored at `campaigns/{campaignId}`. `campaignId` is the document id. */
 export const storedCampaign = type({
   name: campaignName,
   // Which region the campaign runs in. It describes the campaign and does not
   // limit who can see or change it.
   region: userRegion,
+  // Which color the campaign is drawn in on the calendar.
+  color: campaignColor,
+  startDate: campaignDay,
+  endDate: campaignDay,
   notes: campaignNotes,
   updatedAt: utcDateString,
   utmCodes: utmCode.array(),
@@ -120,9 +143,16 @@ export const utmCodeInput = type({ campaignId, utmCode }).onUndeclaredKey(
 );
 export type UtmCodeInput = typeof utmCodeInput.infer;
 
+// The end-after-start rule lives on the inputs rather than `storedCampaign`,
+// since inputs are the only way dates get written.
 export const createCampaignInput = storedCampaign
-  .pick("name", "region")
-  .onUndeclaredKey("reject");
+  .pick("name", "region", "color", "startDate", "endDate")
+  .onUndeclaredKey("reject")
+  .narrow(
+    (input, ctx) =>
+      input.endDate >= input.startDate ||
+      ctx.mustBe("a campaign that ends on or after the day it starts"),
+  );
 export type CreateCampaignInput = typeof createCampaignInput.infer;
 
 export type CampaignDateRange = {

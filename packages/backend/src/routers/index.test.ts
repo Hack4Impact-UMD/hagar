@@ -133,6 +133,13 @@ type Caller = ReturnType<typeof caller>;
 const campaignId = "campaign-1";
 const NOW_ISO = "2024-06-01T00:00:00.000Z";
 const item = { type: "EMAIL", id: "email-1" } as const;
+const newCampaign = {
+  name: "Spring launch",
+  region: "US",
+  color: "Blue",
+  startDate: "2026-10-01T00:00:00.000Z",
+  endDate: "2026-12-31T00:00:00.000Z",
+} as const;
 
 const viewId = "view-1";
 
@@ -172,7 +179,7 @@ const reportCalls = [
 
 // Approved users who are not Viewers.
 const editCalls = [
-  (as: Caller) => as.campaigns.create({ name: "Spring launch", region: "US" }),
+  (as: Caller) => as.campaigns.create(newCampaign),
   (as: Caller) => as.campaigns.delete({ campaignId }),
   (as: Caller) => as.campaigns.setNotes({ campaignId, notes: "New notes" }),
   (as: Caller) => as.campaigns.addLinkedItem({ campaignId, item }),
@@ -318,10 +325,16 @@ describe("appRouter", () => {
       }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(
-      admin.campaigns.create({ name: "", region: "US" }),
+      admin.campaigns.delete({ campaignId: "" }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(
-      admin.campaigns.delete({ campaignId: "" }),
+      admin.campaigns.create({ ...newCampaign, name: "" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      admin.campaigns.create({
+        ...newCampaign,
+        endDate: "2026-09-01T00:00:00.000Z",
+      }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
@@ -411,10 +424,9 @@ describe("appRouter", () => {
     // Otherwise a caller could set the links or `updatedAt` on create.
     await expect(
       admin.campaigns.create({
-        name: "Spring launch",
-        region: "US",
+        ...newCampaign,
         linkedItems: [item],
-      } as { name: string; region: "US" }),
+      } as typeof newCampaign),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 

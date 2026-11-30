@@ -23,6 +23,9 @@ function campaign(
   return {
     name: "Spring launch",
     region: "US",
+    color: "Blue",
+    startDate: "2024-03-01T00:00:00.000Z",
+    endDate: "2024-05-31T00:00:00.000Z",
     notes: "Targets returning donors",
     utmCodes: ["spring_launch"],
     linkedItems: [{ type: "EMAIL", id: "email-1" }],
@@ -144,18 +147,22 @@ describe("listCampaigns", () => {
 });
 
 describe("createCampaign", () => {
+  const AUTUMN = {
+    name: "Autumn appeal",
+    region: "Canada",
+    color: "Orange",
+    startDate: "2024-09-01T00:00:00.000Z",
+    endDate: "2024-11-30T00:00:00.000Z",
+  } as const;
+
   it("stores an empty campaign under a fresh id and returns it", async () => {
     freezeTime();
     const { db, doc } = fakeFirestore();
 
-    const created = await createCampaign(db, admin, {
-      name: "Autumn appeal",
-      region: "Canada",
-    });
+    const created = await createCampaign(db, admin, AUTUMN);
 
     const expected: StoredCampaign = {
-      name: "Autumn appeal",
-      region: "Canada",
+      ...AUTUMN,
       notes: "",
       utmCodes: [],
       linkedItems: [],
@@ -167,10 +174,9 @@ describe("createCampaign", () => {
 
   it("gives each new campaign its own id", async () => {
     const { db } = fakeFirestore();
-    const input = { name: "Autumn appeal", region: "US" } as const;
 
-    const first = await createCampaign(db, admin, input);
-    const second = await createCampaign(db, admin, input);
+    const first = await createCampaign(db, admin, AUTUMN);
+    const second = await createCampaign(db, admin, AUTUMN);
 
     expect(first.campaignId).not.toBe(second.campaignId);
   });

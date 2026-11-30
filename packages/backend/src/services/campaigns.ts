@@ -68,6 +68,9 @@ export async function createCampaign(
   const stored: StoredCampaign = {
     name: input.name,
     region: input.region,
+    color: input.color,
+    startDate: input.startDate,
+    endDate: input.endDate,
     notes: "",
     utmCodes: [],
     linkedItems: [],
