@@ -5,7 +5,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { NewViewDialog } from "@frontend/components/home/NewViewDialog.tsx";
-import { ViewPicker } from "@frontend/components/home/ViewPicker.tsx";
+import {
+  SlidingText,
+  ViewPicker,
+} from "@frontend/components/home/ViewPicker.tsx";
 import { ViewEditor } from "@frontend/components/home/ViewEditor.tsx";
 import {
   AddAnalyticCard,
@@ -224,24 +227,18 @@ function PageHeader({
 
   return (
     // A name up to the length limit would otherwise wrap or run off the page,
-    // so the title and subtitle cut off with an ellipsis and keep the full
-    // text in a hover tooltip. The vertical padding, cancelled by the negative
-    // margin, keeps the clipping from cutting off letter tails.
+    // so the title and subtitle stay on one line and slide on hover.
     <header className="flex flex-col gap-3">
       <h1
         data-testid="homepage"
-        title={view?.name}
-        className="-my-1 truncate py-1 text-[2.1875rem] leading-none font-semibold"
+        className="group/slide text-[2.1875rem] leading-none font-semibold"
       >
-        {view?.name ?? "Dashboards"}
+        <SlidingText>{view?.name ?? "Dashboards"}</SlidingText>
       </h1>
       <div className="flex min-h-8 items-center justify-between gap-4">
         {view && (
-          <p
-            title={subtitle}
-            className="-my-1 min-w-0 truncate py-1 text-2xl leading-none font-medium text-muted-foreground"
-          >
-            {subtitle}
+          <p className="group/slide min-w-0 flex-1 text-2xl leading-none font-medium text-muted-foreground">
+            <SlidingText>{subtitle}</SlidingText>
           </p>
         )}
         {children && (
