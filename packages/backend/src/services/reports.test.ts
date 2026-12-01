@@ -11,6 +11,7 @@ import { fakeFirestore } from "@backend/testing/fakeFirestore.ts";
 import {
   assertUploadedReport,
   createReport,
+  deleteReport,
   getReport,
   listReports,
   reportNotFound,
@@ -23,6 +24,7 @@ const bucket = vi.hoisted(() => {
     exists: vi.fn<() => Promise<[boolean]>>(),
     getMetadata: vi.fn<() => Promise<[FileMetadata]>>(),
     download: vi.fn<() => Promise<[Buffer]>>(),
+    delete: vi.fn<(options: { ignoreNotFound: boolean }) => Promise<void>>(),
   };
   return { file, fileAt: vi.fn<(path: string) => typeof file>(() => file) };
 });
@@ -39,6 +41,7 @@ beforeEach(() => {
   ]);
   // A ranged download returns only the bytes asked for.
   bucket.file.download.mockResolvedValue([Buffer.from("%PDF-")]);
+  bucket.file.delete.mockResolvedValue();
 });
 
 afterEach(() => {
@@ -480,5 +483,104 @@ describe("createReport", () => {
       createReport(db, owner, { viewId: "ownerShared", reportId: id(2) }),
     ).rejects.toMatchObject({ code: "CONFLICT" });
     expect(doc("reports", id(2))).toEqual(storedOf(id(2)));
+  });
+});
+
+describe("deleteReport", () => {
+  /** Report 6 was taken by `other` on `owner`'s shared view. */
+  function seededWithOthersReport() {
+    return fakeFirestore({
+      views: VIEWS,
+      reports: {
+        ...REPORTS,
+        [id(6)]: report(6, "ownerShared", "2024-06-01T00:00:00.000Z", "other"),
+      },
+    });
+  }
+
+  it("lets whoever took the report delete it, along with its PDF", async () => {
+    const { db, doc } = seededWithOthersReport();
+
+    await deleteReport(db, other, { reportId: id(6) });
+
+    expect(doc("reports", id(6))).toBeUndefined();
+    expect(bucket.fileAt).toHaveBeenCalledExactlyOnceWith(
+      reportFilePath("ownerShared", id(6)),
+    );
+    expect(bucket.file.delete).toHaveBeenCalledExactlyOnceWith({
+      ignoreNotFound: true,
+    });
+  });
+
+  it("lets the view's author delete a report someone else took", async () => {
+    const { db, doc } = seededWithOthersReport();
+
+    await deleteReport(db, owner, { reportId: id(6) });
+
+    expect(doc("reports", id(6))).toBeUndefined();
+  });
+
+  it("lets a Global Admin delete any report on an existing view", async () => {
+    const { db, doc } = seeded();
+
+    await deleteReport(db, globalAdmin, { reportId: id(3) });
+
+    expect(doc("reports", id(3))).toBeUndefined();
+  });
+
+  it("leaves the other reports alone", async () => {
+    const { db, doc } = seeded();
+
+    await deleteReport(db, owner, { reportId: id(1) });
+
+    expect(doc("reports", id(2))).toEqual(storedOf(id(2)));
+  });
+
+  it("throws FORBIDDEN for a reader of the view who neither took the report nor owns the view", async () => {
+    const { db, doc } = seeded();
+
+    for (const actorWithoutRights of [other, viewer]) {
+      await expect(
+        deleteReport(db, actorWithoutRights, { reportId: id(2) }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+
+    expect(doc("reports", id(2))).toEqual(storedOf(id(2)));
+    expect(bucket.file.delete).not.toHaveBeenCalled();
+  });
+
+  it("throws NOT_FOUND, not FORBIDDEN, for a report on someone else's private view", async () => {
+    const { db, doc } = seeded();
+
+    await expect(
+      deleteReport(db, other, { reportId: id(1) }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    expect(doc("reports", id(1))).toEqual(storedOf(id(1)));
+    expect(bucket.file.delete).not.toHaveBeenCalled();
+  });
+
+  it("throws NOT_FOUND for an unknown report and for one whose view is gone", async () => {
+    const { db } = seeded();
+
+    await expect(
+      deleteReport(db, globalAdmin, { reportId: id(9) }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(
+      deleteReport(db, globalAdmin, { reportId: id(5) }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("still succeeds when the PDF can't be removed", async () => {
+    const { db, doc } = seeded();
+    bucket.file.delete.mockRejectedValueOnce(new Error("storage is down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(
+      deleteReport(db, owner, { reportId: id(1) }),
+    ).resolves.toBeUndefined();
+
+    expect(doc("reports", id(1))).toBeUndefined();
+    expect(console.error).toHaveBeenCalled();
   });
 });

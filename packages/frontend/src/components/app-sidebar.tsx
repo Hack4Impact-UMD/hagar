@@ -35,9 +35,7 @@ const NAV_ITEMS = [
   },
   {
     title: "Reports",
-    to: "/reports/preview",
-    // Stays highlighted on the history page, which this link doesn't open.
-    match: "/reports",
+    to: "/reports/history",
     icon: FileTextIcon,
     admin: false,
   },
@@ -50,8 +48,6 @@ const NAV_ITEMS = [
 ] as const satisfies readonly {
   title: string;
   to: string;
-  /** The path prefix that counts as being on this item, when it isn't `to`. */
-  match?: string;
   icon: React.ComponentType<{ className?: string }>;
   admin: boolean;
 }[];
@@ -78,9 +74,8 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
         <nav className="flex flex-col gap-0.75">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const prefix = "match" in item ? item.match : item.to;
             const active =
-              item.to === "/" ? pathname === "/" : pathname.startsWith(prefix);
+              item.to === "/" ? pathname === "/" : pathname.startsWith(item.to);
 
             return (
               <Link

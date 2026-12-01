@@ -1,3 +1,4 @@
+import { SpinnerGapIcon } from "@phosphor-icons/react";
 import { useRef } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "@frontend/components/ui/button.tsx";
@@ -22,31 +23,96 @@ export type GeneratedReport = {
   viewName: string;
 };
 
-type ReportGeneratedDialogProps = {
-  report: GeneratedReport | null;
+type GenerateReportDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  pending: boolean;
+  /** Why generating failed, if it did. */
+  error: string | null;
+  /** Set once the report is saved. */
+  report: GeneratedReport | null;
+  onRetry: () => void;
 };
 
 const buttonClass = "h-8 rounded-sm px-2.5 text-sm font-normal";
 const outlineClass = `${buttonClass} border-primary text-primary`;
 
-export function ReportGeneratedDialog({
-  report,
+/**
+ * Opens as soon as a report starts generating, so it shows the whole run: a
+ * spinner, then either the finished report's actions or what went wrong.
+ */
+export function GenerateReportDialog({
   open,
   onOpenChange,
-}: ReportGeneratedDialogProps) {
+  pending,
+  error,
+  report,
+  onRetry,
+}: GenerateReportDialogProps) {
+  // Closing mid-run would hide a report that is still being saved.
+  const keepOpen = (event: Event) => {
+    if (pending) event.preventDefault();
+  };
+
   return (
-    <Dialog open={open && report !== null} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false} className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Report Generated!</DialogTitle>
-          <DialogDescription>
-            You can find it later in Past Reports.
-          </DialogDescription>
-        </DialogHeader>
-        {/* keyed so a new report starts with fresh link and download state */}
-        {report && <Actions key={report.path} report={report} />}
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!pending) onOpenChange(next);
+      }}
+    >
+      <DialogContent
+        showCloseButton={false}
+        onEscapeKeyDown={keepOpen}
+        onInteractOutside={keepOpen}
+        className="sm:max-w-sm"
+      >
+        {pending ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>Generating report…</DialogTitle>
+              <DialogDescription>This can take a moment.</DialogDescription>
+            </DialogHeader>
+            <div className="flex justify-center py-2">
+              <SpinnerGapIcon
+                aria-hidden
+                className="size-8 animate-spin text-primary"
+              />
+            </div>
+          </>
+        ) : error ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>Couldn&apos;t generate the report</DialogTitle>
+              <DialogDescription role="alert">{error}</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={outlineClass}
+                >
+                  Dismiss
+                </Button>
+              </DialogClose>
+              <Button type="button" className={buttonClass} onClick={onRetry}>
+                Try again
+              </Button>
+            </DialogFooter>
+          </>
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle>Report generated!</DialogTitle>
+              <DialogDescription>
+                You can find it later in your report history.
+              </DialogDescription>
+            </DialogHeader>
+            {/* keyed so a new report starts with fresh link and download state */}
+            {report && <Actions key={report.path} report={report} />}
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

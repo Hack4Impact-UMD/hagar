@@ -1,14 +1,4 @@
 import { TRPCClientError } from "@trpc/client";
-import type { ViewListStatus } from "@frontend/components/reports/ViewPicker.tsx";
-
-export function viewListStatus(
-  pending: boolean,
-  error: boolean,
-): ViewListStatus {
-  if (pending) return "loading";
-  if (error) return "error";
-  return "ready";
-}
 
 export function failureMessage(error: unknown): string {
   switch (trpcCode(error)) {

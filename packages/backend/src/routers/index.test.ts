@@ -91,6 +91,7 @@ vi.mock("@backend/services/reports.ts", () => {
     listReports: echoActor,
     getReport: echoActor,
     createReport: echoActor,
+    deleteReport: echoActor,
   };
 });
 
@@ -188,6 +189,7 @@ const reportCalls = [
   (as: Caller) => as.reports.get({ reportId }),
   (as: Caller) =>
     as.reports.create({ viewId, reportId, notes: "For the board" }),
+  (as: Caller) => as.reports.delete({ reportId }),
 ];
 
 // Approved users who are not Viewers.
@@ -280,7 +282,7 @@ describe("appRouter", () => {
     }
   });
 
-  it("lets a Viewer list, get and create reports, passing their profile on", async () => {
+  it("lets a Viewer list, get, create and delete reports, passing their profile on", async () => {
     for (const call of reportCalls) {
       await expect(call(viewer)).resolves.toEqual({ actor: "viewer-1" });
     }
@@ -288,6 +290,9 @@ describe("appRouter", () => {
 
   it("validates report inputs with the shared arktype schemas", async () => {
     await expect(admin.reports.get({ reportId: "" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+    await expect(admin.reports.delete({ reportId: "" })).rejects.toMatchObject({
       code: "BAD_REQUEST",
     });
     await expect(admin.reports.list({ viewId: "" })).rejects.toMatchObject({

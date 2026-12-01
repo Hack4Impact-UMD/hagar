@@ -1,4 +1,5 @@
 import { type } from "arktype";
+import { canDeleteView } from "@common/views.ts";
 import { utcDateString } from "@common/dates.ts";
 import { chartDefinition } from "@common/charts.ts";
 import { firestoreDocId } from "@common/ids.ts";
@@ -78,3 +79,21 @@ export const createReportInput = type({
   "notes?": "string <= 10000",
 }).onUndeclaredKey("reject");
 export type CreateReportInput = typeof createReportInput.infer;
+
+export const deleteReportInput = type({ reportId: reportUuid }).onUndeclaredKey(
+  "reject",
+);
+export type DeleteReportInput = typeof deleteReportInput.infer;
+
+/**
+ * Whoever took a report may delete it, and so may anyone who could delete its
+ * view: the view's author and Global Admins. Other readers of the view can't
+ * remove reports they didn't take.
+ */
+export function canDeleteReport(
+  user: Parameters<typeof canDeleteView>[0],
+  report: Pick<Report, "requesterUid">,
+  view: Parameters<typeof canDeleteView>[1],
+): boolean {
+  return report.requesterUid === user.uid || canDeleteView(user, view);
+}

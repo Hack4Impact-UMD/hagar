@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { GenerateReportButton } from "@frontend/components/home/GenerateReportButton.tsx";
 import { NewViewDialog } from "@frontend/components/home/NewViewDialog.tsx";
 import { DeleteViewDialog } from "@frontend/components/home/DeleteViewDialog.tsx";
 import { SlidingText } from "@frontend/components/home/SlidingText.tsx";
@@ -131,11 +132,7 @@ function HomeContent({
       <>
         {/* The editor has its own header with the name field. */}
         {!isEditing && <PageHeader view={selected}>{controls}</PageHeader>}
-        {notice && (
-          <p role="status" className="mt-4">
-            {notice}
-          </p>
-        )}
+        {notice && <output className="mt-4 block">{notice}</output>}
         {isEditing ? (
           body
         ) : (
@@ -211,6 +208,7 @@ function HomeContent({
         }}
         onNewView={openNewView}
       />
+      <GenerateReportButton key={selected.viewId} view={selected} />
       <CustomizeButton
         // Until the profile loads, nobody is told they lack permission.
         allowed={canEdit}

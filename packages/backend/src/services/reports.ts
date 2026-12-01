@@ -1,4 +1,5 @@
 import {
+  canDeleteReport,
   canSeeView,
   MAX_REPORT_BYTES,
   nowUtc,
@@ -8,6 +9,7 @@ import {
 import type {
   ActiveUserProfile,
   CreateReportInput,
+  DeleteReportInput,
   GetReportInput,
   ListReportsInput,
   Report,
@@ -237,4 +239,52 @@ export async function createReport(
     tx.create(reportRef, stored);
     return toReport(input.reportId, stored);
   });
+}
+
+/**
+ * Deletes a report and its PDF. Only the person who took it, the view's author
+ * or a Global Admin may. Someone who can't see the view gets `NOT_FOUND`, the
+ * same as for a missing report.
+ *
+ * The document goes first. If removing the PDF then fails, the report is still
+ * gone and the file is only left unreachable, so the failure is logged instead
+ * of failing a delete that already happened.
+ */
+export async function deleteReport(
+  db: Firestore,
+  actor: ActiveUserProfile,
+  input: DeleteReportInput,
+): Promise<void> {
+  const reportRef = db.collection(COLLECTION).doc(input.reportId);
+
+  // A transaction makes the permission check use the report as it is when deleted.
+  const path = await db.runTransaction(async (tx) => {
+    const reportSnap = await tx.get(reportRef);
+    if (!reportSnap.exists) throw reportNotFound();
+    const report = toReport(reportSnap.id, reportSnap.data());
+
+    const viewSnap = await tx.get(
+      db.collection(VIEWS_COLLECTION).doc(report.viewId),
+    );
+    if (!viewSnap.exists) throw reportNotFound();
+    const view = toView(viewSnap.id, viewSnap.data());
+    // Seeing comes first so a private view's report reads as missing, not forbidden.
+    if (!canSeeView(actor, view)) throw reportNotFound();
+    if (!canDeleteReport(actor, report, view)) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message:
+          "Only the person who took this report, the view's author or a Global Admin can delete it.",
+      });
+    }
+
+    tx.delete(reportRef);
+    return report.path;
+  });
+
+  try {
+    await getStorage().bucket().file(path).delete({ ignoreNotFound: true });
+  } catch (error) {
+    console.error(`Couldn't delete the report PDF at ${path}.`, error);
+  }
 }

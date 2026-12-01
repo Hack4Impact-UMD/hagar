@@ -1,9 +1,8 @@
 import { useCallback, useMemo } from "react";
 import type { ReactNode } from "react";
-import { FileTextIcon } from "@phosphor-icons/react";
-import { MAX_USER_INFO } from "@repo/common";
+import { canDeleteReport, MAX_USER_INFO } from "@repo/common";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import {
   ReportFilterBar,
   ReportFilterChips,
@@ -14,12 +13,12 @@ import {
   ReportListError,
   ReportListNoMatches,
 } from "@frontend/components/reports/report-list-states.tsx";
+import type { ReportRowData } from "@frontend/components/reports/report-table.tsx";
 import {
   ReportTable,
   ReportTableMessage,
   ReportTableSkeleton,
 } from "@frontend/components/reports/report-table.tsx";
-import { Button } from "@frontend/components/ui/button.tsx";
 import { pageTitle } from "@frontend/lib/pageTitle.ts";
 import {
   parseReportHistorySearch,
@@ -32,7 +31,6 @@ import {
   viewNameFor,
 } from "@frontend/lib/reportSearch.ts";
 import { trpc } from "@frontend/lib/trpc.ts";
-import { chunks } from "@frontend/lib/userInfo.ts";
 
 /**
  * Lists every report the user can see, newest first, with a way to open and
@@ -47,6 +45,14 @@ export const Route = createFileRoute("/_app/reports/history")({
 
 const UNKNOWN_AUTHOR_NAME = "Unknown user";
 
+function chunks<T>(items: readonly T[], size: number): T[][] {
+  const result: T[][] = [];
+  for (let start = 0; start < items.length; start += size) {
+    result.push(items.slice(start, start + size));
+  }
+  return result;
+}
+
 function ReportsHistory() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -54,6 +60,7 @@ function ReportsHistory() {
   const now = useMemo(() => new Date(), []);
   const reports = useQuery(trpc.reports.list.queryOptions());
   const views = useQuery(trpc.views.list.queryOptions());
+  const me = useQuery({ ...trpc.me.queryOptions(), staleTime: "static" });
 
   const viewNames = useMemo(
     () =>
@@ -96,6 +103,15 @@ function ReportsHistory() {
       ),
     [requesterUids, authorName],
   );
+
+  // The backend decides for real. This only hides the button from people it
+  // would refuse.
+  const canDelete = (report: ReportRowData) => {
+    const view = views.data?.find((v) => v.viewId === report.viewId);
+    return (
+      me.data !== undefined && !!view && canDeleteReport(me.data, report, view)
+    );
+  };
 
   const sort = toReportSortDirection(search);
   const ready = !!reports.data && !!views.data && !authors.isPending;
@@ -165,6 +181,7 @@ function ReportsHistory() {
         reports={visible}
         viewNameOf={(report) => viewNameFor(viewNames, report.viewId)}
         authorNameOf={(report) => authorName(report.requesterUid)}
+        canDeleteOf={canDelete}
         {...sortProps}
       />
     );
@@ -214,12 +231,6 @@ function PageHeader() {
       <p className="text-[1.5rem] leading-[normal] text-muted-foreground">
         View and download previously generated reports.
       </p>
-      <Button size="sm" className="mt-2 rounded-[0.375rem]" asChild>
-        <Link to="/reports/preview">
-          <FileTextIcon />
-          Preview reports
-        </Link>
-      </Button>
     </header>
   );
 }
