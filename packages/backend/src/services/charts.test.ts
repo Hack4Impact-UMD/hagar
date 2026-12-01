@@ -114,7 +114,7 @@ function metricAt(
 }
 
 describe("getChartData", () => {
-  it.fails("gives the earlier snapshot for a time between two snapshots", async () => {
+  it("gives the earlier snapshot for a time between two snapshots", async () => {
     const { db } = seeded();
 
     await expect(
@@ -122,7 +122,7 @@ describe("getChartData", () => {
     ).resolves.toEqual({ type: "VALUE", value: 100 });
   });
 
-  it.fails("counts a snapshot taken at exactly the time", async () => {
+  it("counts a snapshot taken at exactly the time", async () => {
     const { db } = seeded();
 
     await expect(
@@ -130,7 +130,7 @@ describe("getChartData", () => {
     ).resolves.toEqual({ type: "VALUE", value: 200 });
   });
 
-  it.fails("gives null for a time before the first snapshot", async () => {
+  it("gives null for a time before the first snapshot", async () => {
     const { db } = seeded();
 
     await expect(
@@ -143,7 +143,7 @@ describe("getChartData", () => {
     ).resolves.toEqual({ type: "VALUE", value: null });
   });
 
-  it.fails("gives a series of the start, the snapshots in between and the end", async () => {
+  it("gives a series of the start, the snapshots in between and the end", async () => {
     const { db } = seeded();
 
     await expect(
@@ -163,7 +163,7 @@ describe("getChartData", () => {
     });
   });
 
-  it.fails("has no start point when the series starts before the first snapshot", async () => {
+  it("has no start point when the series starts before the first snapshot", async () => {
     const { db } = seeded();
 
     await expect(
@@ -184,7 +184,7 @@ describe("getChartData", () => {
     });
   });
 
-  it.fails("resolves relative dates from the now passed in", async () => {
+  it("resolves relative dates from the now passed in", async () => {
     const { db } = seeded();
     const oneMonthAgo: PointInTime = {
       type: "RELATIVE",
@@ -203,7 +203,7 @@ describe("getChartData", () => {
     ).resolves.toEqual({ type: "VALUE", value: 100 });
   });
 
-  it.fails("reads the snapshot field named by the metric", async () => {
+  it("reads the snapshot field named by the metric", async () => {
     const { db } = seeded();
     const expected: Record<EmailCampaignMetric, number> = {
       bounced: 1,
@@ -225,7 +225,7 @@ describe("getChartData", () => {
     }
   });
 
-  it.fails("throws NOT_FOUND for a missing email or list", async () => {
+  it("throws NOT_FOUND for a missing email or list", async () => {
     const { db } = seeded();
 
     await expect(
@@ -246,7 +246,7 @@ describe("getChartData", () => {
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
-  it.fails("throws BAD_REQUEST when the start is after the end", async () => {
+  it("throws BAD_REQUEST when the start is after the end", async () => {
     const { db } = seeded();
 
     await expect(
