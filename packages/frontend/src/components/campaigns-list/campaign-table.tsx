@@ -1,105 +1,38 @@
 import type { ReactNode } from "react";
-import { CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react";
 import { CampaignRowMenu } from "@frontend/components/campaigns-list/campaign-row-menu.tsx";
-import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@frontend/components/ui/table.tsx";
+  CELL_PADDING,
+  ListTableFrame,
+  ListTableMessage,
+  ListTableSkeleton,
+} from "@frontend/components/list/list-table.tsx";
 import type {
-  CampaignRow,
-  SortDirection,
-} from "@frontend/lib/campaign-list";
+  ListColumn,
+  SortProps,
+} from "@frontend/components/list/list-table.tsx";
+import { TableCell, TableRow } from "@frontend/components/ui/table.tsx";
+import type { CampaignRow } from "@frontend/lib/campaign-list.ts";
 import {
   CHANNEL_LABELS,
   STATUS_DOT_CLASS,
-  formatDateRange,
-} from "@frontend/lib/campaign-list";
+} from "@frontend/lib/campaign-list.ts";
+import { formatDateRange } from "@frontend/lib/listFilters.ts";
+import type { SortDirection } from "@frontend/lib/listFilters.ts";
 
-// Widths only take effect because the table uses `table-fixed`.
-// `bar` is the width of that column's loading placeholder.
-const COLUMNS = [
+const COLUMNS: readonly ListColumn[] = [
   { label: "Name", width: "w-[22%]", bar: "w-[9.375rem]" },
-  { label: "Date", width: "w-[21%]", bar: "w-[8.875rem]" },
+  {
+    label: "Date",
+    width: "w-[21%]",
+    bar: "w-[8.875rem]",
+    sortTestId: "campaign-sort-date",
+  },
   { label: "Region", width: "w-[13%]", bar: "w-[7.5rem]" },
   { label: "Channel", width: "w-[19%]", bar: "w-[6.875rem]" },
   { label: "Status", width: "w-[17%]", bar: "w-[4.75rem]" },
-] as const;
+];
 // The last, unlabelled column holds each row's ⋮ menu.
 const ACTIONS_WIDTH = "w-[8%]";
-const CELL_PADDING = "px-5.5";
-const BAR = "h-3 max-w-full rounded-sm bg-[#EEEAE5]";
-
-type SortProps = {
-  sort?: SortDirection;
-  /** Left out where the table can't be sorted, such as while loading. */
-  onToggleSort?: () => void;
-};
-
-function CampaignTableFrame({
-  sort = "desc",
-  onToggleSort,
-  testId,
-  busy = false,
-  className = "",
-  children,
-}: SortProps & {
-  testId?: string;
-  busy?: boolean;
-  className?: string;
-  children: ReactNode;
-}) {
-  const dateSort = sort === "asc" ? "ascending" : "descending";
-  return (
-    <div
-      data-testid={testId}
-      aria-busy={busy || undefined}
-      // The table's own wrapper is the scroll container, so the sticky header sticks to it
-      className={`flex min-h-0 flex-col overflow-hidden rounded-lg border border-[#ECE8E3] bg-white *:data-[slot=table-container]:min-h-0 *:data-[slot=table-container]:overflow-y-auto ${className}`}
-    >
-      <Table className="table-fixed">
-        <TableHeader className="sticky top-0 z-20 bg-[#F9F7F4] [&_tr]:border-0">
-          <TableRow className="bg-[#F9F7F4] hover:bg-[#F9F7F4]">
-            {COLUMNS.map(({ label, width }) => (
-              <TableHead
-                key={label}
-                aria-sort={label === "Date" ? dateSort : undefined}
-                className={`${width} h-15 ${CELL_PADDING} text-sm font-semibold text-[#6B6B6B]`}
-              >
-                {label === "Date" ? (
-                  <button
-                    type="button"
-                    onClick={onToggleSort}
-                    disabled={!onToggleSort}
-                    data-testid="campaign-sort-date"
-                    className="inline-flex cursor-pointer items-center gap-1 disabled:cursor-default"
-                  >
-                    {label}
-                    {sort === "asc" ? (
-                      <CaretUpIcon className="size-3" />
-                    ) : (
-                      <CaretDownIcon className="size-3" />
-                    )}
-                  </button>
-                ) : (
-                  label
-                )}
-              </TableHead>
-            ))}
-            <TableHead className={ACTIONS_WIDTH}>
-              <span className="sr-only">Actions</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>{children}</TableBody>
-      </Table>
-    </div>
-  );
-}
 
 function CampaignTableRow({
   row,
@@ -177,7 +110,12 @@ export function CampaignTable({
   canEdit: boolean;
 }) {
   return (
-    <CampaignTableFrame testId="campaign-table" {...sortProps}>
+    <ListTableFrame
+      columns={COLUMNS}
+      actionsWidth={ACTIONS_WIDTH}
+      testId="campaign-table"
+      {...sortProps}
+    >
       {rows.map((row) => (
         <CampaignTableRow
           key={row.campaign.campaignId}
@@ -185,7 +123,7 @@ export function CampaignTable({
           canEdit={canEdit}
         />
       ))}
-    </CampaignTableFrame>
+    </ListTableFrame>
   );
 }
 
@@ -195,38 +133,24 @@ export function CampaignTableMessage({
   ...sortProps
 }: SortProps & { children: ReactNode }) {
   return (
-    <CampaignTableFrame {...sortProps}>
-      <TableRow className="border-0 hover:bg-transparent">
-        <TableCell
-          colSpan={COLUMNS.length + 1}
-          className="p-0 whitespace-normal"
-        >
-          {children}
-        </TableCell>
-      </TableRow>
-    </CampaignTableFrame>
+    <ListTableMessage
+      columns={COLUMNS}
+      actionsWidth={ACTIONS_WIDTH}
+      {...sortProps}
+    >
+      {children}
+    </ListTableMessage>
   );
 }
 
 /** Takes `sort` so the Date caret already points the right way while loading. */
 export function CampaignTableSkeleton({ sort }: { sort?: SortDirection }) {
   return (
-    <CampaignTableFrame testId="campaign-list-loading" sort={sort} busy>
-      {Array.from({ length: 4 }, (_, row) => (
-        <TableRow
-          key={row}
-          className="h-21.25 border-[#ECE8E3] hover:bg-transparent"
-        >
-          {COLUMNS.map(({ label, bar }) => (
-            <TableCell key={label} className={CELL_PADDING}>
-              <Skeleton className={`${bar} ${BAR}`} />
-            </TableCell>
-          ))}
-          <TableCell className={CELL_PADDING}>
-            <Skeleton className={`ml-auto w-22 ${BAR}`} />
-          </TableCell>
-        </TableRow>
-      ))}
-    </CampaignTableFrame>
+    <ListTableSkeleton
+      columns={COLUMNS}
+      actionsWidth={ACTIONS_WIDTH}
+      testId="campaign-list-loading"
+      sort={sort}
+    />
   );
 }
