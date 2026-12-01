@@ -262,14 +262,14 @@ export function ViewEditor({
               disabled={saving}
             />
           )}
-          {/* Takes the place of the Customize button, at the same width, so a
-              double click on Customize can't land on anything destructive. */}
+          {/* Takes the place of the Edit button, at the same width, so a double
+              click on Edit can't land on anything destructive. */}
           <Button
             variant="outlinePrimary"
             size="toolbar"
             onClick={onExit}
             disabled={saving}
-            className="w-37"
+            className="w-24"
           >
             Cancel
           </Button>

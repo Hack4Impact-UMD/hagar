@@ -69,8 +69,8 @@ function SeriesChart({
 }: {
   points: Extract<ChartData, { type: "SERIES" }>["points"];
 }) {
-  // Plotted on a time axis, not by index, so the width of each step matches
-  // how long that value actually held.
+  // Plotted on a time axis, not by index, so the gaps between points match the
+  // time between snapshots.
   const data = points.map((p) => ({ at: Date.parse(p.at), value: p.value }));
   return (
     <ChartContainer
@@ -107,11 +107,11 @@ function SeriesChart({
             />
           }
         />
-        {/* A value holds until the next snapshot, so a smooth curve would
-            show changes that never happened. */}
+        {/* Monotone, unlike other smooth curves, never bulges above or below the
+            snapshots on either side, so the line stays between real values. */}
         <Area
           dataKey="value"
-          type="stepAfter"
+          type="monotone"
           stroke="var(--color-value)"
           fill="var(--color-value)"
           fillOpacity={0.3}
@@ -126,7 +126,7 @@ function Body({ chart, data }: { chart: ChartDefinition; data: ChartData }) {
     if (data.value === null) return <NoData />;
     const date = asOf(chart);
     return (
-      <div>
+      <div className="text-center">
         <p className="text-6xl font-semibold tabular-nums">
           {formatCount(data.value)}
         </p>
