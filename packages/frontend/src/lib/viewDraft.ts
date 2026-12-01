@@ -74,16 +74,14 @@ export function moveCard(
   return { ...draft, cards };
 }
 
-export function renameCard(
+export function replaceCard(
   draft: ViewDraft,
   id: string,
-  name: string,
+  chart: ChartDefinition,
 ): ViewDraft {
   return {
     ...draft,
-    cards: draft.cards.map((c) =>
-      c.id === id ? { ...c, chart: { ...c.chart, name } } : c,
-    ),
+    cards: draft.cards.map((c) => (c.id === id ? { ...c, chart } : c)),
   };
 }
 
