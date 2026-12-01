@@ -1,7 +1,8 @@
 import { cn } from "cn";
-import { userRegions } from "@repo/common";
+import { chartWidth, userRegions } from "@repo/common";
 import type {
   ChartDefinition,
+  ChartWidth,
   ChartId,
   EmailCampaignSummary,
   EmailListSummary,
@@ -55,12 +56,13 @@ import {
 } from "@frontend/components/ui/select.tsx";
 import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
 import {
+  CHART_COLORS,
   CHART_TYPES,
+  DEFAULT_CHART_COLOR,
   CUSTOM,
   FIELDS,
   NOW,
   PRESETS,
-  changeChartType,
   chartToForm,
   formToChart,
   newChartForm,
@@ -69,6 +71,7 @@ import {
   resolveDates,
 } from "@frontend/lib/chartForm.ts";
 import type {
+  Ago,
   Channel,
   ChartForm,
   DateControl,
@@ -96,7 +99,9 @@ export function ChartEditorDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="flex h-215 max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-180"
+        // the customize step (the only one with a form) is wider so the preview
+        // fits beside the settings
+        className="flex h-215 max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-180 sm:has-[form]:max-w-300"
       >
         {/* content unmounts on close so each open starts fresh */}
         <ChartEditor initial={initial} onSave={onSave} />
@@ -110,14 +115,12 @@ function ChartEditor({
   onSave,
 }: Pick<ChartEditorDialogProps, "initial" | "onSave">) {
   // editing skips the add step and goes straight to customize
-  const [channel, setChannel] = useState<Channel | undefined>(
-    initial && CHART_TYPES[initial.chartId].channel,
-  );
+  const [chartId, setChartId] = useState<ChartId | undefined>(initial?.chartId);
 
-  return channel ? (
-    <ChartEditorForm initial={initial} channel={channel} onSave={onSave} />
+  return chartId ? (
+    <ChartEditorForm initial={initial} chartId={chartId} onSave={onSave} />
   ) : (
-    <AddAnalyticStep onNext={setChannel} />
+    <AddAnalyticStep onNext={setChartId} />
   );
 }
 
@@ -149,17 +152,20 @@ function CancelButton() {
   );
 }
 
-const CHANNELS: Record<Channel, { name: string; pill: string }> = {
-  INSTAGRAM: { name: "Instagram Views", pill: "Instagram" },
-  WEBSITE: { name: "Website Views", pill: "Website" },
-  EMAIL: { name: "Email Views", pill: "Email" },
-  LINKEDIN: { name: "Linkedin Views", pill: "Linkedin" },
+const CHANNEL_LABELS: Record<Channel, string> = {
+  INSTAGRAM: "Instagram",
+  WEBSITE: "Website",
+  EMAIL: "Email",
+  LINKEDIN: "Linkedin",
 };
 
-const chartIdsOf = (channel: Channel) =>
-  (Object.keys(CHART_TYPES) as ChartId[]).filter(
-    (chartId) => CHART_TYPES[chartId].channel === channel,
-  );
+// every chart type is offered, so a new one shows up here once it's in
+// CHART_TYPES
+const CHART_IDS = Object.keys(CHART_TYPES) as ChartId[];
+// the filter only offers channels that have a chart type
+const CHART_CHANNELS = [
+  ...new Set(CHART_IDS.map((chartId) => CHART_TYPES[chartId].channel)),
+];
 
 // the modal has a fixed size, so only the body scrolls and the header and
 // buttons stay put
@@ -170,14 +176,15 @@ const FOOTER = "shrink-0 px-11 py-6";
 const RADIO =
   "border-primary data-checked:bg-transparent [&_[data-slot=radio-group-indicator]>span]:bg-primary";
 
-function AddAnalyticStep({ onNext }: { onNext: (channel: Channel) => void }) {
-  const [picked, setPicked] = useState<Channel>();
+function AddAnalyticStep({ onNext }: { onNext: (chartId: ChartId) => void }) {
+  const [picked, setPicked] = useState<ChartId>();
   const [search, setSearch] = useState("");
   const [channels, setChannels] = useState<Channel[]>([]);
-  const rows = (Object.keys(CHANNELS) as Channel[]).filter(
-    (channel) =>
-      (channels.length === 0 || channels.includes(channel)) &&
-      CHANNELS[channel].name
+  const rows = CHART_IDS.filter(
+    (chartId) =>
+      (channels.length === 0 ||
+        channels.includes(CHART_TYPES[chartId].channel)) &&
+      CHART_TYPES[chartId].label
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
   );
@@ -199,9 +206,9 @@ function AddAnalyticStep({ onNext }: { onNext: (channel: Channel) => void }) {
           </div>
           <CheckboxFilter
             label="Channel"
-            options={(Object.keys(CHANNELS) as Channel[]).map((channel) => ({
+            options={CHART_CHANNELS.map((channel) => ({
               value: channel,
-              label: CHANNELS[channel].pill,
+              label: CHANNEL_LABELS[channel],
             }))}
             value={channels}
             onChange={setChannels}
@@ -216,39 +223,28 @@ function AddAnalyticStep({ onNext }: { onNext: (channel: Channel) => void }) {
           <RadioGroup
             aria-label="Analytic"
             value={picked ?? ""}
-            onValueChange={(next) => setPicked(next as Channel)}
+            onValueChange={(next) => setPicked(next as ChartId)}
             className="flex flex-col gap-0 rounded-md border"
           >
-            {rows.map((channel) => {
-              // a channel can only be picked once it has chart types
-              const enabled = chartIdsOf(channel).length > 0;
-              return (
-                <label
-                  key={channel}
-                  className={cn(
-                    "flex items-center gap-5 border-b px-6 py-5 last:border-b-0",
-                    enabled
-                      ? "cursor-pointer"
-                      : "cursor-not-allowed opacity-50",
-                  )}
-                >
-                  <RadioGroupItem
-                    value={channel}
-                    disabled={!enabled}
-                    className={RADIO}
-                  />
-                  <span className="flex flex-1 flex-col gap-1">
-                    <span className="text-base">{CHANNELS[channel].name}</span>
-                    <span className="text-sm text-muted-foreground">
-                      Description
-                    </span>
+            {rows.map((chartId) => (
+              <label
+                key={chartId}
+                className="flex cursor-pointer items-center gap-5 border-b px-6 py-5 last:border-b-0"
+              >
+                <RadioGroupItem value={chartId} className={RADIO} />
+                <span className="flex flex-1 flex-col gap-1">
+                  <span className="text-base">
+                    {CHART_TYPES[chartId].label}
                   </span>
-                  <span className="rounded-full border px-2 py-0.5 text-sm">
-                    {CHANNELS[channel].pill}
+                  <span className="text-sm text-muted-foreground">
+                    {CHART_TYPES[chartId].description}
                   </span>
-                </label>
-              );
-            })}
+                </span>
+                <span className="rounded-full border px-2 py-0.5 text-sm">
+                  {CHANNEL_LABELS[CHART_TYPES[chartId].channel]}
+                </span>
+              </label>
+            ))}
           </RadioGroup>
         )}
       </div>
@@ -276,11 +272,11 @@ const SELECT_TRIGGER = "w-75 data-[size=default]:h-10 text-base shadow-none";
 
 function ChartEditorForm({
   initial,
-  channel,
+  chartId,
   onSave,
-}: Pick<ChartEditorDialogProps, "initial" | "onSave"> & { channel: Channel }) {
+}: Pick<ChartEditorDialogProps, "initial" | "onSave"> & { chartId: ChartId }) {
   const [form, setForm] = useState<ChartForm>(() =>
-    initial ? chartToForm(initial) : newChartForm(chartIdsOf(channel)[0]),
+    initial ? chartToForm(initial) : newChartForm(chartId),
   );
   // frozen when the editor opens, otherwise "now" changes every render and the
   // email query never settles
@@ -347,144 +343,132 @@ function ChartEditorForm({
     >
       <EditorHeader title="Customize Analytic" />
 
-      <div className={`${BODY} pt-8`}>
-        <div className={FIELD}>
-          <Label htmlFor={`${id}-title`} className={FIELD_LABEL}>
-            Title
-          </Label>
-          <Input
-            id={`${id}-title`}
-            value={form.title}
-            // same limit as the chart name in charts.ts
-            maxLength={500}
-            aria-describedby={`${id}-title-hint`}
-            onChange={(event) =>
-              setForm({ ...form, title: event.target.value })
-            }
-            className="h-10 w-75 text-base font-semibold shadow-none md:text-base"
-          />
-          {form.title.trim() ? null : (
-            <p
-              id={`${id}-title-hint`}
-              className="text-sm text-muted-foreground"
-            >
-              Add a title to save.
-            </p>
-          )}
-        </div>
-
-        <div className={FIELD}>
-          <span id={`${id}-type`} className={FIELD_LABEL}>
-            Chart type
-          </span>
-          <Select
-            value={form.chartId}
-            onValueChange={(next) =>
-              setForm(changeChartType(form, next as ChartId))
-            }
-          >
-            <SelectTrigger
-              aria-labelledby={`${id}-type`}
-              className={SELECT_TRIGGER}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper">
-              {chartIdsOf(channel).map((chartId) => (
-                <SelectItem key={chartId} value={chartId}>
-                  {CHART_TYPES[chartId].label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {keysOf("METRIC").map((key) => (
-          <div key={key} className={FIELD}>
-            <span id={`${id}-${key}`} className={FIELD_LABEL}>
-              Metric
-            </span>
-            <Select
-              value={(form.values[key] as string | undefined) ?? ""}
-              onValueChange={(next) => setValue(key, next)}
-            >
-              <SelectTrigger
-                aria-labelledby={`${id}-${key}`}
-                className={SELECT_TRIGGER}
-              >
-                <SelectValue placeholder="Choose a metric" />
-              </SelectTrigger>
-              <SelectContent position="popper">
-                {Object.entries(EMAIL_CAMPAIGN_METRIC_LABELS).map(
-                  ([metric, label]) => (
-                    <SelectItem key={metric} value={metric}>
-                      {label}
-                    </SelectItem>
-                  ),
-                )}
-              </SelectContent>
-            </Select>
-          </div>
-        ))}
-
-        {keysOf("DATE").length > 0 ? (
-          <div className="flex flex-col gap-2">
-            {startKey && endKey ? (
-              <RangeField
-                start={form.values[startKey] as DateControl}
-                end={form.values[endKey] as DateControl}
-                startLabel={labelOf(startKey)}
-                endLabel={labelOf(endKey)}
-                onChange={(start, end) => {
-                  setValue(startKey, start);
-                  setValue(endKey, end);
-                }}
+      <div className="flex min-h-0 flex-1">
+        <div className={`${BODY} min-w-0 basis-0 pt-8`}>
+          <div className={FIELD}>
+            <Label htmlFor={`${id}-title`} className={FIELD_LABEL}>
+              Title
+            </Label>
+            <div className="flex items-center gap-2">
+              <Input
+                id={`${id}-title`}
+                value={form.title}
+                // same limit as the chart name in charts.ts
+                maxLength={500}
+                aria-describedby={`${id}-title-hint`}
+                onChange={(event) =>
+                  setForm({ ...form, title: event.target.value })
+                }
+                className="h-10 w-75 text-base font-semibold shadow-none md:text-base"
               />
-            ) : (
-              keysOf("DATE").map((key) => (
-                <DateField
-                  key={key}
-                  label={labelOf(key)}
-                  value={form.values[key] as DateControl}
-                  onChange={(next) => setValue(key, next)}
-                />
-              ))
-            )}
-            {dates.inOrder ? null : (
-              <p role="alert" className="text-sm text-destructive">
-                Start must be before End.
+              <ColorPicker
+                value={form.color ?? DEFAULT_CHART_COLOR}
+                onChange={(color) => setForm({ ...form, color })}
+              />
+            </div>
+            {form.title.trim() ? null : (
+              <p
+                id={`${id}-title-hint`}
+                className="text-sm text-muted-foreground"
+              >
+                Add a title to save.
               </p>
             )}
           </div>
-        ) : null}
 
-        {emailKey ? (
-          <EmailPicker
-            query={emails}
-            sentFrom={dates.from}
-            sentTo={dates.to}
-            ready={datesReady}
-            selectedId={pickedEmail}
-            onSelect={(next) => setValue(emailKey, next)}
-          />
-        ) : null}
-        {listKey ? (
-          <ListPicker
-            query={lists}
-            selectedId={pickedList}
-            onSelect={(next) => setValue(listKey, next)}
-          />
-        ) : null}
+          {keysOf("METRIC").map((key) => (
+            <div key={key} className={FIELD}>
+              <span id={`${id}-${key}`} className={FIELD_LABEL}>
+                Metric
+              </span>
+              <Select
+                value={(form.values[key] as string | undefined) ?? ""}
+                onValueChange={(next) => setValue(key, next)}
+              >
+                <SelectTrigger
+                  aria-labelledby={`${id}-${key}`}
+                  className={SELECT_TRIGGER}
+                >
+                  <SelectValue placeholder="Choose a metric" />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  {Object.entries(EMAIL_CAMPAIGN_METRIC_LABELS).map(
+                    ([metric, label]) => (
+                      <SelectItem key={metric} value={metric}>
+                        {label}
+                      </SelectItem>
+                    ),
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+          ))}
 
-        <ChartPreview
-          title={form.title.trim()}
-          caption={
-            form.values.metric
-              ? EMAIL_CAMPAIGN_METRIC_LABELS[form.values.metric]
-              : CHART_TYPES[form.chartId].label
-          }
-          overTime={startKey !== undefined}
-        />
+          {keysOf("DATE").length > 0 ? (
+            <div className="flex flex-col gap-2">
+              {startKey && endKey ? (
+                <RangeField
+                  start={form.values[startKey] as DateControl}
+                  end={form.values[endKey] as DateControl}
+                  startLabel={labelOf(startKey)}
+                  endLabel={labelOf(endKey)}
+                  onChange={(start, end) => {
+                    setValue(startKey, start);
+                    setValue(endKey, end);
+                  }}
+                />
+              ) : (
+                keysOf("DATE").map((key) => (
+                  <DateField
+                    key={key}
+                    allowNow
+                    label={labelOf(key)}
+                    value={form.values[key] as DateControl}
+                    onChange={(next) => setValue(key, next)}
+                  />
+                ))
+              )}
+              {dates.inOrder ? null : (
+                <p role="alert" className="text-sm text-destructive">
+                  Start must be before End.
+                </p>
+              )}
+            </div>
+          ) : null}
+
+          {emailKey ? (
+            <EmailPicker
+              query={emails}
+              sentFrom={dates.from}
+              sentTo={dates.to}
+              ready={datesReady}
+              selectedId={pickedEmail}
+              onSelect={(next) => setValue(emailKey, next)}
+            />
+          ) : null}
+          {listKey ? (
+            <ListPicker
+              query={lists}
+              selectedId={pickedList}
+              onSelect={(next) => setValue(listKey, next)}
+            />
+          ) : null}
+        </div>
+
+        {/* stays put while the settings scroll, so changes show as they're made */}
+        <aside className="flex min-w-0 flex-1 basis-0 flex-col justify-center border-l px-8">
+          <ChartPreview
+            title={form.title.trim()}
+            color={form.color ?? DEFAULT_CHART_COLOR}
+            caption={
+              form.values.metric
+                ? EMAIL_CAMPAIGN_METRIC_LABELS[form.values.metric]
+                : CHART_TYPES[form.chartId].label
+            }
+            overTime={startKey !== undefined}
+            width={chartWidth({ chartId: form.chartId })}
+          />
+        </aside>
       </div>
 
       <DialogFooter className={FOOTER}>
@@ -511,7 +495,10 @@ function RangeField({
   onChange: (start: DateControl, end: DateControl) => void;
 }) {
   const id = useId();
-  const range = presetOf(start, end);
+  // picking Custom keeps the preset's dates to edit from, so it can't be read
+  // off the dates alone
+  const [custom, setCustom] = useState(() => presetOf(start, end) === CUSTOM);
+  const range = custom ? CUSTOM : presetOf(start, end);
 
   return (
     <div className="flex flex-col gap-4">
@@ -523,8 +510,8 @@ function RangeField({
           value={range}
           onValueChange={(next) => {
             const preset = PRESETS.find((p) => p.label === next);
+            setCustom(!preset);
             if (preset) onChange({ mode: "RELATIVE", ago: preset.ago }, NOW);
-            else onChange({ mode: "FIXED", date: undefined }, end);
           }}
         >
           <SelectTrigger aria-labelledby={id} className={SELECT_TRIGGER}>
@@ -539,38 +526,27 @@ function RangeField({
           </SelectContent>
         </Select>
       </div>
-      {range === CUSTOM ? (
-        <div className="flex flex-wrap gap-4">
-          <div className="flex w-60 flex-col gap-2">
-            <span id={`${id}-start`} className="text-sm text-muted-foreground">
-              {startLabel}
-            </span>
-            <FixedDatePicker
-              labelId={`${id}-start`}
-              date={start.mode === "FIXED" ? start.date : undefined}
-              onChange={(date) => onChange({ mode: "FIXED", date }, end)}
-            />
-          </div>
-          <DateField
-            label={endLabel}
-            value={end}
-            onChange={(next) => onChange(start, next)}
-          />
-        </div>
-      ) : null}
+      {/* presets show their dates but only Custom can change them */}
+      <div className="flex flex-wrap gap-4">
+        <DateField
+          label={startLabel}
+          value={start}
+          disabled={!custom}
+          onChange={(next) => onChange(next, end)}
+        />
+        <DateField
+          label={endLabel}
+          value={end}
+          allowNow
+          disabled={!custom}
+          onChange={(next) => onChange(start, next)}
+        />
+      </div>
     </div>
   );
 }
 
-function DateField({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: DateControl;
-  onChange: (next: DateControl) => void;
-}) {
+function DateField({ label, ...picker }: { label: string } & DatePickerProps) {
   const id = useId();
 
   return (
@@ -578,46 +554,50 @@ function DateField({
       <span id={id} className="text-sm text-muted-foreground">
         {label}
       </span>
-      <Select
-        value={value.mode}
-        onValueChange={(next) =>
-          onChange(next === "FIXED" ? { mode: "FIXED", date: undefined } : NOW)
-        }
-      >
-        <SelectTrigger
-          aria-labelledby={id}
-          className="w-full text-base shadow-none data-[size=default]:h-10"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent position="popper">
-          <SelectItem value="RELATIVE">Now</SelectItem>
-          <SelectItem value="FIXED">Fixed date</SelectItem>
-        </SelectContent>
-      </Select>
-      {value.mode === "FIXED" ? (
-        <FixedDatePicker
-          labelId={id}
-          date={value.date}
-          onChange={(date) => onChange({ mode: "FIXED", date })}
-        />
-      ) : null}
+      <DatePicker labelId={id} {...picker} />
     </div>
   );
 }
 
-function FixedDatePicker({
+const UNITS: Record<Ago["unit"], string> = {
+  DAY: "day",
+  WEEK: "week",
+  MONTH: "month",
+  YEAR: "year",
+};
+
+function controlText(value: DateControl): string | undefined {
+  if (value.mode === "FIXED")
+    return value.date && format(value.date, "MMM d, yyyy");
+  if (!value.ago) return "Now";
+  const { amount, unit } = value.ago;
+  return `${amount} ${UNITS[unit]}${amount === 1 ? "" : "s"} ago`;
+}
+
+// the half of the date popup not in use. it stays clickable and brightens on
+// hover or focus, since using it is how you switch to it
+const INACTIVE =
+  "opacity-35 grayscale transition-opacity hover:opacity-100 hover:grayscale-0 focus-within:opacity-100 focus-within:grayscale-0";
+
+type DatePickerProps = {
+  value: DateControl;
+  onChange: (next: DateControl) => void;
+  // only an end or "as of" date can be now, by entering 0
+  allowNow?: boolean;
+  disabled?: boolean;
+};
+
+function DatePicker({
   labelId,
-  date,
+  value,
   onChange,
-}: {
-  labelId: string;
-  date: Date | undefined;
-  onChange: (date: Date) => void;
-}) {
+  allowNow = false,
+  disabled = false,
+}: { labelId: string } & DatePickerProps) {
   const [open, setOpen] = useState(false);
   const id = useId();
-
+  const date = value.mode === "FIXED" ? value.date : undefined;
+  const text = controlText(value);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -625,32 +605,113 @@ function FixedDatePicker({
           id={id}
           type="button"
           variant="outline"
+          disabled={disabled}
           aria-labelledby={`${labelId} ${id}`}
           className="h-10 justify-start text-base font-semibold shadow-none"
         >
           <CalendarBlankIcon />
-          {date ? (
-            format(date, "MMM d, yyyy")
-          ) : (
+          {text ?? (
             <span className="font-normal text-muted-foreground">
               Pick a date
             </span>
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
-        <Calendar
-          mode="single"
-          required
-          selected={date}
-          defaultMonth={date}
-          onSelect={(day) => {
-            onChange(day);
-            setOpen(false);
-          }}
-        />
+      <PopoverContent
+        className="w-auto gap-0 p-0"
+        align="start"
+        // focusing the number field on open would brighten it even when a
+        // fixed date is set, hiding which half is in use
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
+        <div className={cn("border-b p-3", date && INACTIVE)}>
+          <RelativeInput
+            initial={value.mode === "RELATIVE" ? value : undefined}
+            allowNow={allowNow}
+            onChange={onChange}
+          />
+        </div>
+        <div className={cn(value.mode === "RELATIVE" && INACTIVE)}>
+          <Calendar
+            mode="single"
+            required
+            selected={date}
+            defaultMonth={date}
+            onSelect={(day) => {
+              onChange({ mode: "FIXED", date: day });
+              setOpen(false);
+            }}
+          />
+        </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+// applies as soon as the amount is a whole number, and stays open so the unit
+// can be changed after. 0 of any unit is now. the popover content unmounts on
+// close, so each open starts from the current value
+function RelativeInput({
+  initial,
+  allowNow,
+  onChange,
+}: {
+  initial: Extract<DateControl, { mode: "RELATIVE" }> | undefined;
+  allowNow: boolean;
+  onChange: (next: DateControl) => void;
+}) {
+  const [amount, setAmount] = useState(
+    initial ? String(initial.ago?.amount ?? 0) : "",
+  );
+  const [unit, setUnit] = useState<Ago["unit"]>(initial?.ago?.unit ?? "DAY");
+  const min = allowNow ? 0 : 1;
+  const apply = (nextAmount: string, nextUnit: Ago["unit"]) => {
+    const n = Number(nextAmount);
+    // same upper bound as `ago` in dates.ts, which has no zero
+    if (nextAmount === "" || !Number.isInteger(n) || n < min || n > 10000)
+      return;
+    onChange(
+      n === 0 ? NOW : { mode: "RELATIVE", ago: { amount: n, unit: nextUnit } },
+    );
+  };
+
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <Input
+        type="number"
+        min={min}
+        max={10000}
+        inputMode="numeric"
+        placeholder="0"
+        aria-label="How many"
+        value={amount}
+        onChange={(event) => {
+          setAmount(event.target.value);
+          apply(event.target.value, unit);
+        }}
+        className="h-8 w-16 shadow-none"
+      />
+      <Select
+        value={unit}
+        onValueChange={(next) => {
+          setUnit(next as Ago["unit"]);
+          apply(amount, next as Ago["unit"]);
+        }}
+      >
+        <SelectTrigger size="sm" aria-label="Unit" className="w-24 shadow-none">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent position="popper">
+          {(Object.keys(UNITS) as Ago["unit"][]).map((u) => (
+            <SelectItem key={u} value={u}>
+              {UNITS[u]}
+              {Number(amount) === 1 ? "" : "s"}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <span className="text-muted-foreground">ago</span>
+    </div>
   );
 }
 
@@ -714,16 +775,7 @@ function EmailPicker({
           onChange={setRegions}
         />
       </div>
-      <div className="relative">
-        <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search"
-          aria-label="Search emails"
-          className="h-10 pl-9 text-base shadow-none md:text-base"
-        />
-      </div>
+      <SearchInput label="Search emails" value={search} onChange={setSearch} />
       {ready ? (
         <PickerList
           label={heading}
@@ -764,6 +816,8 @@ function ListPicker({
   selectedId: string | undefined;
   onSelect: (id?: string) => void;
 }) {
+  const [search, setSearch] = useState("");
+  // like the email picker, search only hides rows, so it never clears the pick
   const pickGone =
     query.data !== undefined &&
     selectedId !== undefined &&
@@ -771,21 +825,56 @@ function ListPicker({
   useEffect(() => {
     if (pickGone) onSelect();
   }, [pickGone, onSelect]);
+  const shown = (query.data ?? []).filter((list) =>
+    list.name.toLowerCase().includes(search.trim().toLowerCase()),
+  );
 
   return (
     <div className="flex flex-col gap-3">
       <span className="text-base">Email lists</span>
+      <SearchInput
+        label="Search email lists"
+        value={search}
+        onChange={setSearch}
+      />
       <PickerList
         label="Email lists"
         query={query}
-        items={(query.data ?? []).map((list) => ({
+        items={shown.map((list) => ({
           id: list.emailListId,
           name: list.name,
         }))}
-        emptyMessage="No email lists"
+        emptyMessage={
+          query.data?.length === 0
+            ? "No email lists"
+            : "No email lists match your search"
+        }
         errorMessage="Couldn't load email lists."
         selectedId={selectedId}
         onSelect={onSelect}
+      />
+    </div>
+  );
+}
+
+function SearchInput({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="relative">
+      <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="Search"
+        aria-label={label}
+        className="h-10 pl-9 text-base shadow-none md:text-base"
       />
     </div>
   );
@@ -920,6 +1009,123 @@ function CheckboxFilter<T extends string>({
   );
 }
 
+function ColorPicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (color: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          aria-label="Chart color"
+          className="size-10 shrink-0 shadow-none"
+        >
+          <span
+            className="size-5 rounded-full"
+            style={{ backgroundColor: value }}
+          />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-auto gap-3 p-3">
+        <div className="grid grid-cols-6 gap-2">
+          {CHART_COLORS.map((color) => {
+            const picked = color.hex.toLowerCase() === value.toLowerCase();
+            return (
+              <button
+                key={color.hex}
+                type="button"
+                title={color.name}
+                aria-label={color.name}
+                aria-pressed={picked}
+                onClick={() => {
+                  onChange(color.hex);
+                  setOpen(false);
+                }}
+                className={cn(
+                  "size-7 rounded-full ring-offset-2 ring-offset-popover outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  picked && "ring-2 ring-foreground",
+                )}
+                style={{ backgroundColor: color.hex }}
+              />
+            );
+          })}
+        </div>
+        <div className="flex flex-col gap-2 border-t pt-3">
+          <span className="text-sm text-muted-foreground">Custom</span>
+          <div className="flex items-center gap-2">
+            {/* the browser's picker can't be styled, so it sits invisibly over
+                a swatch that can. the rainbow ring marks it as "any color" */}
+            <label
+              title="Pick a custom color"
+              className="relative flex size-8 shrink-0 cursor-pointer rounded-full p-0.5 focus-within:ring-3 focus-within:ring-ring/50"
+              style={{ background: RAINBOW }}
+            >
+              <span
+                className="size-full rounded-full border-2 border-popover"
+                style={{ backgroundColor: value }}
+              />
+              <span className="sr-only">Pick a custom color</span>
+              <input
+                type="color"
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+                className="absolute inset-0 size-full cursor-pointer opacity-0"
+              />
+            </label>
+            <HexInput value={value} onChange={onChange} />
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+const RAINBOW =
+  "conic-gradient(#ef4444, #f59e0b, #eab308, #22c55e, #06b6d4, #3b82f6, #a855f7, #ec4899, #ef4444)";
+
+const HEX = /^#?([0-9a-f]{6})$/i;
+
+// applies once a full six-digit hex is typed, with or without the "#"
+function HexInput({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (color: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  // a swatch or the browser picker can change the color too, so take it up
+  const [shown, setShown] = useState(value);
+  if (value !== shown) {
+    setShown(value);
+    setDraft(value);
+  }
+
+  return (
+    <Input
+      value={draft}
+      maxLength={7}
+      spellCheck={false}
+      aria-label="Hex color"
+      aria-invalid={!HEX.test(draft)}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        const hex = HEX.exec(event.target.value.trim())?.[1];
+        if (hex) onChange(`#${hex.toLowerCase()}`);
+      }}
+      className="h-8 w-28 font-mono text-sm shadow-none"
+    />
+  );
+}
+
 // placeholder numbers until the preview loads real chart data
 const TEMPLATE_SERIES = [
   { at: "Jun", value: 820 },
@@ -931,28 +1137,69 @@ const TEMPLATE_SERIES = [
 ];
 const TEMPLATE_VALUE = 1248;
 
+// a single number fills the same box as a chart, so switching chart types
+// doesn't resize the card. aspect-auto drops ChartContainer's default 16:9
+const PREVIEW_PLOT = "min-h-0 w-full flex-1 aspect-auto";
+
+// homepage cards are 270px tall and share the width with 50px gaps in three
+// columns, so their shape depends on the screen. these are the shapes at a
+// 1440px-wide window, where a one-column card is about 323 x 270
+const CARD_ASPECT: Record<ChartWidth, string> = {
+  1: "aspect-[323/270]",
+  2: "aspect-[696/270]",
+  3: "aspect-[1068/270]",
+};
+
 function ChartPreview({
   title,
+  color,
   caption,
   overTime,
+  width,
 }: {
   title: string;
+  color: string;
   caption: string;
   overTime: boolean;
+  width: ChartWidth;
 }) {
   const config = {
-    value: { label: caption, color: "var(--chart-1)" },
+    value: { label: caption, color },
   } satisfies ChartConfig;
 
   return (
     <section
       aria-label="Preview"
-      className="flex flex-col gap-3 rounded-md border bg-muted/40 p-5"
+      className={cn(
+        "flex w-full flex-col gap-4 rounded-md border bg-muted/40 p-6",
+        CARD_ASPECT[width],
+      )}
     >
-      <span className="text-base font-semibold">{title || "Untitled"}</span>
+      {/* a number has no line to carry the color, so the title takes it */}
+      <span
+        className="text-lg font-semibold"
+        style={overTime ? undefined : { color }}
+      >
+        {title || "Untitled"}
+      </span>
       {overTime ? (
-        <ChartContainer config={config} className="h-48 w-full">
+        <ChartContainer config={config} className={PREVIEW_PLOT}>
           <AreaChart data={TEMPLATE_SERIES} margin={{ left: 0, right: 8 }}>
+            {/* a fill that fades out keeps the orange to the line */}
+            <defs>
+              <linearGradient id="preview-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop
+                  offset="0%"
+                  stopColor="var(--color-value)"
+                  stopOpacity={0.2}
+                />
+                <stop
+                  offset="100%"
+                  stopColor="var(--color-value)"
+                  stopOpacity={0}
+                />
+              </linearGradient>
+            </defs>
             <CartesianGrid vertical={false} />
             <XAxis dataKey="at" tickLine={false} axisLine={false} />
             <ChartTooltip content={<ChartTooltipContent />} />
@@ -960,14 +1207,19 @@ function ChartPreview({
               dataKey="value"
               type="monotone"
               stroke="var(--color-value)"
-              fill="var(--color-value)"
-              fillOpacity={0.3}
+              strokeWidth={2}
+              fill="url(#preview-fill)"
             />
           </AreaChart>
         </ChartContainer>
       ) : (
-        <div className="flex flex-col items-center gap-1 py-6">
-          <span className="text-5xl font-semibold">
+        <div
+          className={cn(
+            PREVIEW_PLOT,
+            "flex flex-col items-center justify-center gap-2",
+          )}
+        >
+          <span className="text-6xl font-semibold" style={{ color }}>
             {TEMPLATE_VALUE.toLocaleString()}
           </span>
           <span className="text-sm text-muted-foreground">{caption}</span>

@@ -41,6 +41,8 @@ export type FieldValues = {
 /* Everything the chart editor holds while the user fills it in. */
 export type ChartForm = {
   title: string;
+  // left out until picked, so the chart keeps following DEFAULT_CHART_COLOR
+  color?: string;
   chartId: ChartId;
   values: FieldValues;
 };
@@ -94,21 +96,52 @@ export function presetOf(start: DateControl, end: DateControl): string {
   return preset?.label ?? CUSTOM;
 }
 
+// Hagar orange, the same as --primary in index.css
+export const DEFAULT_CHART_COLOR = "#c75c3b";
+
+// in rainbow order, two rows of six in the picker. darker shades so lines
+// stay readable on a white card
+export const CHART_COLORS: { name: string; hex: string }[] = [
+  { name: "Red", hex: "#dc2626" },
+  { name: "Hagar orange", hex: DEFAULT_CHART_COLOR },
+  { name: "Amber", hex: "#d97706" },
+  { name: "Yellow", hex: "#ca8a04" },
+  { name: "Lime", hex: "#65a30d" },
+  { name: "Green", hex: "#16a34a" },
+  { name: "Teal", hex: "#0d9488" },
+  { name: "Cyan", hex: "#0891b2" },
+  { name: "Blue", hex: "#2563eb" },
+  { name: "Indigo", hex: "#4f46e5" },
+  { name: "Purple", hex: "#9333ea" },
+  { name: "Pink", hex: "#db2777" },
+];
+
 export type Channel = "INSTAGRAM" | "WEBSITE" | "EMAIL" | "LINKEDIN";
 
-// the params come from each chart's schema, so only the label and channel are
-// written by hand
+// the params come from each chart's schema, so the rest is written by hand.
+// each entry is one row on the add step, and a new chart of that type starts
+// with its title, which the user can change
 export const CHART_TYPES: Record<
   ChartId,
-  { label: string; channel: Channel; params: readonly ParamKey[] }
+  {
+    label: string;
+    description: string;
+    title: string;
+    channel: Channel;
+    params: readonly ParamKey[];
+  }
 > = {
   EMAIL_LIST_SIZE: {
     label: "Email list size",
+    description: "How many people are on an email list",
+    title: "Email Subscribers",
     channel: "EMAIL",
     params: emailListSizeChart.definition.get("params").props.map((p) => p.key),
   },
   EMAIL_LIST_SIZE_OVER_TIME: {
     label: "Email list size over time",
+    description: "How an email list has grown or shrunk",
+    title: "Email Subscriber Growth",
     channel: "EMAIL",
     params: emailListSizeOverTimeChart.definition
       .get("params")
@@ -116,6 +149,8 @@ export const CHART_TYPES: Record<
   },
   EMAIL_CAMPAIGN_METRIC: {
     label: "Email metric",
+    description: "How one email did, like how many people opened it",
+    title: "Email Results",
     channel: "EMAIL",
     params: emailCampaignMetricChart.definition
       .get("params")
@@ -123,6 +158,8 @@ export const CHART_TYPES: Record<
   },
   EMAIL_CAMPAIGN_METRIC_OVER_TIME: {
     label: "Email metric over time",
+    description: "How one email's opens, clicks and more added up over time",
+    title: "Email Results Over Time",
     channel: "EMAIL",
     params: emailCampaignMetricOverTimeChart.definition
       .get("params")
@@ -150,13 +187,11 @@ function valuesFor(chartId: ChartId, current: FieldValues): FieldValues {
 }
 
 export function newChartForm(chartId: ChartId = "EMAIL_LIST_SIZE"): ChartForm {
-  return { title: "", chartId, values: valuesFor(chartId, {}) };
-}
-
-// keeps the title and any value the new type also takes, so dates carry over
-// and a pick of the other kind is dropped
-export function changeChartType(form: ChartForm, chartId: ChartId): ChartForm {
-  return { ...form, chartId, values: valuesFor(chartId, form.values) };
+  return {
+    title: CHART_TYPES[chartId].title,
+    chartId,
+    values: valuesFor(chartId, {}),
+  };
 }
 
 // fixed start saves the start of the day and fixed end saves the end of the
@@ -195,7 +230,13 @@ export function formToChart(form: ChartForm): ChartDefinition | undefined {
         ? controlToPoint(value as DateControl, field.edge)
         : value;
   }
-  const candidate = { name: form.title.trim(), chartId: form.chartId, params };
+  const candidate = {
+    name: form.title.trim(),
+    // Firestore rejects undefined fields, so an unpicked color is left out
+    ...(form.color && { color: form.color }),
+    chartId: form.chartId,
+    params,
+  };
   // Unfinished fields are `undefined` which `chartDefinition` then rejects.
   return chartDefinition.allows(candidate) ? candidate : undefined;
 }
@@ -209,7 +250,12 @@ export function chartToForm(chart: ChartDefinition): ChartForm {
         ? pointToControl(params[key] as PointInTime)
         : params[key];
   }
-  return { title: chart.name, chartId: chart.chartId, values };
+  return {
+    title: chart.name,
+    ...(chart.color && { color: chart.color }),
+    chartId: chart.chartId,
+    values,
+  };
 }
 
 // from is only set for types with a start date. an unfinished date makes
