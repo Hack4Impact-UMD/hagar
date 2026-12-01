@@ -6,9 +6,11 @@ import {
 } from "@phosphor-icons/react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import type { ChartWidth } from "@repo/common";
+import { chartWidth } from "@repo/common";
+import type { ChartDefinition, ChartWidth } from "@repo/common";
 import { cn } from "cn";
 import type { ComponentProps, MouseEvent } from "react";
+import { ChartBody } from "@frontend/components/charts/ChartCard.tsx";
 import { SlidingText } from "@frontend/components/home/SlidingText.tsx";
 
 /** What a card needs while its view is being customized. */
@@ -21,8 +23,7 @@ type EditControls = {
 };
 
 type ViewCardProps = {
-  name: string;
-  width: ChartWidth;
+  chart: ChartDefinition;
   /** Pass this while customizing to show the handle, caption and remove button. */
   edit?: EditControls;
   /** Lifts the card above its neighbours while it is being dragged. */
@@ -40,23 +41,17 @@ const COLUMN_SPAN: Record<ChartWidth, string> = {
 
 /**
  * One analytic in a view, spanning as many grid columns as its chart kind is
- * wide. Charts aren't built yet, so a grey box stands in for the chart.
+ * wide.
  */
-export function ViewCard({
-  name,
-  width,
-  edit,
-  dragging,
-  ref,
-  style,
-}: ViewCardProps) {
+export function ViewCard({ chart, edit, dragging, ref, style }: ViewCardProps) {
+  const { name } = chart;
   return (
     <li
       ref={ref}
       style={style}
       className={cn(
         "relative flex h-67.5 flex-col gap-4 rounded-lg border border-field-border bg-background px-4.25 py-3.75 shadow-card",
-        COLUMN_SPAN[width],
+        COLUMN_SPAN[chartWidth(chart)],
         dragging && "z-10 shadow-xl",
       )}
     >
@@ -94,7 +89,9 @@ export function ViewCard({
           <SlidingText>{name}</SlidingText>
         </h2>
       )}
-      <div aria-hidden="true" className="flex-1 rounded-lg bg-border" />
+      <div className="flex min-h-0 flex-1 flex-col">
+        <ChartBody chart={chart} />
+      </div>
 
       {/* Sits on the card's top-right corner, half outside the border. The
           white background hides the border line behind the icon. */}

@@ -19,7 +19,11 @@ import {
 import { Button } from "@frontend/components/ui/button.tsx";
 import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
 import { EMAIL_CAMPAIGN_METRIC_LABELS } from "@frontend/lib/emailMetrics.ts";
-import { formatChartDate, formatCount } from "@frontend/lib/chartFormat.ts";
+import {
+  chartCeiling,
+  formatChartDate,
+  formatCount,
+} from "@frontend/lib/chartFormat.ts";
 import { trpc } from "@frontend/lib/trpc.ts";
 
 // Written out in full because Tailwind only generates classes it can find in
@@ -92,6 +96,7 @@ function SeriesChart({
         />
         <YAxis
           width={48}
+          domain={[0, chartCeiling]}
           tickLine={false}
           axisLine={false}
           tickFormatter={formatCount}
@@ -126,7 +131,7 @@ function Body({ chart, data }: { chart: ChartDefinition; data: ChartData }) {
     if (data.value === null) return <NoData />;
     const date = asOf(chart);
     return (
-      <div className="text-center">
+      <div className="my-auto text-center">
         <p className="text-6xl font-semibold tabular-nums">
           {formatCount(data.value)}
         </p>
@@ -140,9 +145,32 @@ function Body({ chart, data }: { chart: ChartDefinition; data: ChartData }) {
   return <SeriesChart points={data.points} />;
 }
 
+/** A chart's plot or number, with its own loading and error states. */
+export function ChartBody({ chart }: { chart: ChartDefinition }) {
+  const query = useQuery(trpc.charts.data.queryOptions({ chart }));
+  if (query.isPending) {
+    return (
+      <Skeleton data-testid="chart-loading" className="min-h-0 w-full flex-1" />
+    );
+  }
+  if (query.isError) {
+    return (
+      <div
+        role="alert"
+        className="flex flex-col items-start gap-2 text-destructive"
+      >
+        <p>Could not load this chart.</p>
+        <Button variant="outline" onClick={() => void query.refetch()}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
+  return <Body chart={chart} data={query.data} />;
+}
+
 /** One chart from a view. It loads its own numbers. */
 export function ChartCard({ chart }: { chart: ChartDefinition }) {
-  const query = useQuery(trpc.charts.data.queryOptions({ chart }));
   const sub = subtitle(chart);
 
   return (
@@ -161,24 +189,7 @@ export function ChartCard({ chart }: { chart: ChartDefinition }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="min-h-0 flex-1 px-4.25 py-3.75">
-        {query.isPending ? (
-          <Skeleton
-            data-testid="chart-loading"
-            className="min-h-0 w-full flex-1"
-          />
-        ) : query.isError ? (
-          <div
-            role="alert"
-            className="flex flex-col items-start gap-2 text-destructive"
-          >
-            <p>Could not load this chart.</p>
-            <Button variant="outline" onClick={() => void query.refetch()}>
-              Retry
-            </Button>
-          </div>
-        ) : (
-          <Body chart={chart} data={query.data} />
-        )}
+        <ChartBody chart={chart} />
       </CardContent>
     </Card>
   );

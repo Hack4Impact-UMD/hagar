@@ -145,7 +145,14 @@ export function CampaignWebTraffic({
               cursor={false}
               content={
                 <ChartTooltipContent
-                  labelFormatter={formatDay}
+                  // The first argument is the series label from the chart
+                  // config, not the x value, so the day comes from the hovered
+                  // point.
+                  labelFormatter={(_, payload) =>
+                    typeof payload[0]?.payload?.date === "string"
+                      ? formatDay(payload[0].payload.date)
+                      : ""
+                  }
                   indicator="dot"
                 />
               }

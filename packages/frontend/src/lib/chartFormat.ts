@@ -16,6 +16,26 @@ const dateFormat = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
+/**
+ * The top of a chart's y axis: a little above the highest value, so a line
+ * that levels off at its peak doesn't run along the top edge, then rounded up
+ * to a 1, 2, 2.5 or 5 step so the axis labels stay round numbers.
+ */
+export function chartCeiling(dataMax: number): number {
+  const target = dataMax * 1.1;
+  if (target <= 0) return 1;
+  // four steps, matching the axis's default of five ticks
+  const rough = target / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  // at least 1, since the values are counts and can't be fractional
+  const step = Math.max(
+    1,
+    [1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => s >= rough) ??
+      10 * magnitude,
+  );
+  return Math.ceil(target / step) * step;
+}
+
 export function formatChartDate(at: UtcDateString | number): string {
   return dateFormat.format(new Date(at));
 }
