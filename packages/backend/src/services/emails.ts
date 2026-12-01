@@ -16,9 +16,7 @@ const parseCampaignSummary = StoredEmailCampaignRecord.pick(
   "region",
   "platform",
   "sentAt",
-)
-  .required()
-  .onUndeclaredKey("delete");
+).onUndeclaredKey("delete");
 
 const parseListSummary = EmailList.pick("name", "platform").onUndeclaredKey(
   "delete",
@@ -26,27 +24,35 @@ const parseListSummary = EmailList.pick("name", "platform").onUndeclaredKey(
 
 /**
  * Lists the emails sent within the range, inclusive, newest first. Emails with
- * no `sentAt` are left out.
+ * no `sentAt` can't be placed in a range, so they are always included, after
+ * the dated ones and sorted by name.
  */
 export async function listEmailCampaigns(
   db: Firestore,
   _actor: ActiveUserProfile,
   input: ListEmailCampaignsInput,
 ): Promise<EmailCampaignSummary[]> {
-  // sentAt strings sort in time order, so a string range works.
-  // emails with no sentAt never match a range filter.
-  let query = db
-    .collection(CAMPAIGNS_COLLECTION)
-    .where("sentAt", "<=", input.sentTo);
-  if (input.sentFrom !== undefined) {
-    query = query.where("sentAt", ">=", input.sentFrom);
-  }
-  const snapshot = await query.orderBy("sentAt", "desc").get();
-
-  return snapshot.docs.map((doc) => ({
+  // A range filter in the query would drop the undated emails, so every email
+  // is read and the range is applied here.
+  const snapshot = await db.collection(CAMPAIGNS_COLLECTION).get();
+  const emails: EmailCampaignSummary[] = snapshot.docs.map((doc) => ({
     emailCampaignId: doc.id,
     ...parseCampaignSummary.assert(doc.data()),
   }));
+
+  const dated = emails
+    .filter(
+      (email) =>
+        email.sentAt !== undefined &&
+        // sentAt strings sort in time order, so string comparison works.
+        email.sentAt <= input.sentTo &&
+        (input.sentFrom === undefined || email.sentAt >= input.sentFrom),
+    )
+    .toSorted((a, b) => (b.sentAt ?? "").localeCompare(a.sentAt ?? ""));
+  const undated = emails
+    .filter((email) => email.sentAt === undefined)
+    .toSorted((a, b) => a.name.localeCompare(b.name));
+  return [...dated, ...undated];
 }
 
 /** Lists every email list, sorted by name. */

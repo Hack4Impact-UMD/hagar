@@ -32,7 +32,7 @@ function email(
     ...summary,
     platformCampaignID: `platform-${summary.name}`,
     listIDs: ["list-1"],
-    contentPath: "email-content/campaign.html",
+    content: "https://example.com/campaign",
     sent: 1200,
     lastFetchedAt: fetchedAt,
     notes: "Internal notes",
@@ -114,14 +114,20 @@ function actor(role: ActiveUserProfile["role"]): ActiveUserProfile {
 
 const admin = actor("Local Admin");
 
-/** What `emails.campaigns` should return for a dated email. */
-function summaryOf(id: keyof typeof SENT): EmailCampaignSummary {
+/** What `emails.campaigns` should return for an email. */
+function summaryOf(id: keyof typeof EMAILS): EmailCampaignSummary {
   const { name, region, platform } = EMAILS[id];
-  return { emailCampaignId: id, name, region, platform, sentAt: SENT[id] };
+  return {
+    emailCampaignId: id,
+    name,
+    region,
+    platform,
+    ...(id in SENT ? { sentAt: SENT[id as keyof typeof SENT] } : {}),
+  };
 }
 
 describe("listEmailCampaigns", () => {
-  it("lists only the summary of each email sent in the range, bounds included, newest first", async () => {
+  it("lists only the summary of each email sent in the range, bounds included, newest first, then those with no send time", async () => {
     const { db } = seeded();
 
     const emails = await listEmailCampaigns(db, admin, {
@@ -129,7 +135,11 @@ describe("listEmailCampaigns", () => {
       sentTo: SENT.april,
     });
 
-    expect(emails).toEqual([summaryOf("april"), summaryOf("march")]);
+    expect(emails).toEqual([
+      summaryOf("april"),
+      summaryOf("march"),
+      summaryOf("unsent"),
+    ]);
   });
 
   it("lists every email sent up to the end when there is no start", async () => {
@@ -139,11 +149,20 @@ describe("listEmailCampaigns", () => {
       sentTo: SENT.april,
     });
 
-    expect(emails).toEqual([summaryOf("april"), summaryOf("march")]);
+    expect(emails).toEqual([
+      summaryOf("april"),
+      summaryOf("march"),
+      summaryOf("unsent"),
+    ]);
   });
 
-  it("leaves out emails with no send time", async () => {
-    const { db } = seeded();
+  it("puts emails with no send time last, by name, whatever the range", async () => {
+    const { db } = fakeFirestore({
+      "email-campaigns": {
+        ...EMAILS,
+        zebra: email({ name: "Zebra", region: "US", platform: "Klaviyo" }),
+      },
+    });
 
     const emails = await listEmailCampaigns(db, admin, { sentTo: fetchedAt });
 
@@ -151,6 +170,8 @@ describe("listEmailCampaigns", () => {
       "may",
       "april",
       "march",
+      "unsent",
+      "zebra",
     ]);
   });
 
@@ -161,15 +182,17 @@ describe("listEmailCampaigns", () => {
       sentTo: fetchedAt,
     });
 
-    expect(emails).toHaveLength(3);
+    expect(emails).toHaveLength(4);
   });
 
-  it("returns an empty list when nothing was sent in the range", async () => {
+  it("returns only the emails with no send time when nothing was sent in the range", async () => {
     const { db } = seeded();
 
-    await expect(
-      listEmailCampaigns(db, admin, { sentTo: "2024-01-01T00:00:00.000Z" }),
-    ).resolves.toEqual([]);
+    const emails = await listEmailCampaigns(db, admin, {
+      sentTo: "2024-01-01T00:00:00.000Z",
+    });
+
+    expect(emails.map((e) => e.emailCampaignId)).toEqual(["unsent"]);
   });
 });
 
