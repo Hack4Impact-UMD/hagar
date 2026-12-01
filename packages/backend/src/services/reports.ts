@@ -2,22 +2,26 @@ import {
   canDeleteReport,
   canSeeView,
   MAX_REPORT_BYTES,
-  nowUtc,
   reportFilePath,
   storedReport,
 } from "@repo/common";
 import type {
   ActiveUserProfile,
+  ChartDefinition,
   CreateReportInput,
   DeleteReportInput,
   GetReportInput,
   ListReportsInput,
   Report,
+  ReportPrintData,
   StoredReport,
 } from "@repo/common";
+import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import type { Firestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
+import { getChartData } from "@backend/services/charts.ts";
+import { renderReportPdf } from "@backend/services/reportPdf.ts";
 import {
   COLLECTION as VIEWS_COLLECTION,
   toView,
@@ -43,48 +47,6 @@ export function reportNotFound(): TRPCError {
     code: "NOT_FOUND",
     message: "That report does not exist.",
   });
-}
-
-const PDF_SIGNATURE = "%PDF-";
-
-/**
- * Refuses a report whose PDF isn't in Cloud Storage yet, isn't a PDF, or is over
- * the size limit. Clients upload the file themselves, so this is the only place
- * the backend learns what was actually uploaded. The content type is whatever
- * the uploader declared, so the file's first bytes are checked as well.
- */
-export async function assertUploadedReport(path: string): Promise<void> {
-  const file = getStorage().bucket().file(path);
-
-  const [exists] = await file.exists();
-  if (!exists) {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "Upload the report PDF before recording it.",
-    });
-  }
-
-  const [metadata] = await file.getMetadata();
-  // Written so that a missing or non-numeric size is refused, not waved through.
-  const withinLimit = Number(metadata.size) <= MAX_REPORT_BYTES;
-  if (metadata.contentType !== "application/pdf" || !withinLimit) {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: `A report must be a PDF no larger than ${MAX_REPORT_BYTES / (1024 * 1024)} MB.`,
-    });
-  }
-
-  // `end` is inclusive.
-  const [head] = await file.download({
-    start: 0,
-    end: PDF_SIGNATURE.length - 1,
-  });
-  if (head.toString("latin1") !== PDF_SIGNATURE) {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "The uploaded file is not a PDF.",
-    });
-  }
 }
 
 /**
@@ -180,9 +142,34 @@ export async function getReport(
 }
 
 /**
- * Records a report of a view the actor can see, after they have uploaded its
- * PDF. The charts and the time come from the backend, not the caller. Anyone
- * who can see the view may, Viewers included.
+ * A chart's numbers for the print page, or `null` if its email or list has
+ * since been deleted, so one gone source doesn't stop the whole report. Any
+ * other failure is real and still fails the report.
+ */
+async function printableChart(
+  db: Firestore,
+  actor: ActiveUserProfile,
+  chart: ChartDefinition,
+  now: Date,
+): Promise<ReportPrintData["charts"][number]> {
+  try {
+    return { chart, data: await getChartData(db, actor, { chart }, now) };
+  } catch (error) {
+    if (error instanceof TRPCError && error.code === "NOT_FOUND") {
+      return { chart, data: null };
+    }
+    throw error;
+  }
+}
+
+/**
+ * Takes a report of a view the actor can see: reads its charts' numbers,
+ * prints them to a PDF, stores the PDF and records the report. The charts and
+ * the time come from the backend, not the caller. Anyone who can see the view
+ * may, Viewers included.
+ *
+ * The PDF is written before the document so a report never points at a file
+ * that isn't there. If recording then fails, the PDF is removed.
  */
 export async function createReport(
   db: Firestore,
@@ -190,55 +177,79 @@ export async function createReport(
   input: CreateReportInput,
 ): Promise<Report> {
   const viewRef = db.collection(VIEWS_COLLECTION).doc(input.viewId);
-  const initialViewSnap = await viewRef.get();
-  if (!initialViewSnap.exists) {
+  const viewSnap = await viewRef.get();
+  if (!viewSnap.exists) {
     throw reportNotFound();
   }
 
-  const initialView = toView(initialViewSnap.id, initialViewSnap.data());
-  if (!canSeeView(actor, initialView)) {
+  const view = toView(viewSnap.id, viewSnap.data());
+  if (!canSeeView(actor, view)) {
     throw reportNotFound();
   }
 
-  const path = reportFilePath(input.viewId, input.reportId);
-  await assertUploadedReport(path);
+  const reportId = randomUUID();
+  const path = reportFilePath(input.viewId, reportId);
+  const now = new Date();
+  const takenAt = now.toISOString();
 
-  const reportRef = db.collection(COLLECTION).doc(input.reportId);
-
-  return db.runTransaction(async (tx) => {
-    const [viewSnap, reportSnap] = await Promise.all([
-      tx.get(viewRef),
-      tx.get(reportRef),
-    ]);
-
-    if (!viewSnap.exists) {
-      throw reportNotFound();
-    }
-
-    const view = toView(viewSnap.id, viewSnap.data());
-    if (!canSeeView(actor, view)) {
-      throw reportNotFound();
-    }
-
-    if (reportSnap.exists) {
-      throw new TRPCError({
-        code: "CONFLICT",
-        message: "A report with that id already exists.",
-      });
-    }
-
-    const stored: StoredReport = {
-      viewId: input.viewId,
-      charts: view.charts,
-      takenAt: nowUtc(),
-      notes: input.notes ?? "",
-      path,
-      requesterUid: actor.uid,
-    };
-
-    tx.create(reportRef, stored);
-    return toReport(input.reportId, stored);
+  const pdf = await renderReportPdf({
+    viewName: view.name,
+    takenAt,
+    charts: await Promise.all(
+      view.charts.map((chart) => printableChart(db, actor, chart, now)),
+    ),
   });
+  if (pdf.length > MAX_REPORT_BYTES) {
+    throw new TRPCError({
+      code: "PAYLOAD_TOO_LARGE",
+      message: `A report can be at most ${MAX_REPORT_BYTES / (1024 * 1024)} MB.`,
+    });
+  }
+
+  const file = getStorage().bucket().file(path);
+  await file.save(pdf, {
+    contentType: "application/pdf",
+    resumable: false,
+    // The client SDK sets both of these on its own uploads, but the Admin SDK
+    // doesn't. Without the disposition the Storage emulator serves the file as
+    // an attachment, so "View" downloads it instead of opening it in a tab.
+    // Without a token the client's `getDownloadURL` fails on a deployed bucket.
+    metadata: {
+      contentDisposition: "inline",
+      metadata: { firebaseStorageDownloadTokens: randomUUID() },
+    },
+  });
+
+  // Taken from the view as it was read above, because that is what the PDF
+  // shows; a later edit to the view must not make the record disagree with it.
+  const stored: StoredReport = {
+    viewId: input.viewId,
+    charts: view.charts,
+    takenAt,
+    notes: input.notes ?? "",
+    path,
+    requesterUid: actor.uid,
+  };
+
+  try {
+    await db.runTransaction(async (tx) => {
+      // Rendering takes seconds, in which the view may have been deleted or
+      // unshared.
+      const latest = await tx.get(viewRef);
+      if (!latest.exists) throw reportNotFound();
+      if (!canSeeView(actor, toView(latest.id, latest.data()))) {
+        throw reportNotFound();
+      }
+      tx.create(db.collection(COLLECTION).doc(reportId), stored);
+    });
+  } catch (error) {
+    await file.delete({ ignoreNotFound: true }).catch((cleanupError) => {
+      console.error(`Couldn't delete the report PDF at ${path}.`, cleanupError);
+    });
+    throw error;
+  }
+
+  return toReport(reportId, stored);
 }
 
 /**

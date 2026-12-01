@@ -14,11 +14,13 @@
   },
   "dependencies": {
     "@repo/common": "workspace:*",
+    "@sparticuz/chromium": "^158.0.0",
     "@trpc/server": "^11.18.0",
     "arktype": "^2.2.3",
     "express": "^5.2.1",
     "firebase-admin": "^14.3.0",
-    "firebase-functions": "^7.3.2"
+    "firebase-functions": "^7.3.2",
+    "puppeteer-core": "^25.19.0"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",

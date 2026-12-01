@@ -20,6 +20,7 @@ import { Route as AppCalendarRouteImport } from './routes/_app/calendar'
 import { Route as AppCampaignsRouteImport } from './routes/_app/campaigns'
 import { Route as AppProfileRouteImport } from './routes/_app/profile'
 import { Route as AppUserManagementRouteImport } from './routes/_app/user-management'
+import { Route as PrintReportRouteImport } from './routes/print.report'
 import { Route as AppCampaignsCampaignIdRouteImport } from './routes/_app/campaigns_.$campaignId'
 import { Route as AppReportsHistoryRouteImport } from './routes/_app/reports/history'
 
@@ -77,6 +78,11 @@ const AppUserManagementRoute = AppUserManagementRouteImport.update({
   path: '/user-management',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const PrintReportRoute = PrintReportRouteImport.update({
+  id: '/print/report',
+  path: '/print/report',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppCampaignsCampaignIdRoute = AppCampaignsCampaignIdRouteImport.update({
   id: '/campaigns_/$campaignId',
   path: '/campaigns/$campaignId',
@@ -99,6 +105,7 @@ export interface FileRoutesByFullPath {
   '/campaigns': typeof AppCampaignsRoute
   '/profile': typeof AppProfileRoute
   '/user-management': typeof AppUserManagementRoute
+  '/print/report': typeof PrintReportRoute
   '/campaigns/$campaignId': typeof AppCampaignsCampaignIdRoute
   '/reports/history': typeof AppReportsHistoryRoute
 }
@@ -112,6 +119,7 @@ export interface FileRoutesByTo {
   '/campaigns': typeof AppCampaignsRoute
   '/profile': typeof AppProfileRoute
   '/user-management': typeof AppUserManagementRoute
+  '/print/report': typeof PrintReportRoute
   '/': typeof AppIndexRoute
   '/campaigns/$campaignId': typeof AppCampaignsCampaignIdRoute
   '/reports/history': typeof AppReportsHistoryRoute
@@ -128,6 +136,7 @@ export interface FileRoutesById {
   '/_app/campaigns': typeof AppCampaignsRoute
   '/_app/profile': typeof AppProfileRoute
   '/_app/user-management': typeof AppUserManagementRoute
+  '/print/report': typeof PrintReportRoute
   '/_app/': typeof AppIndexRoute
   '/_app/campaigns_/$campaignId': typeof AppCampaignsCampaignIdRoute
   '/_app/reports/history': typeof AppReportsHistoryRoute
@@ -145,6 +154,7 @@ export interface FileRouteTypes {
     | '/campaigns'
     | '/profile'
     | '/user-management'
+    | '/print/report'
     | '/campaigns/$campaignId'
     | '/reports/history'
   fileRoutesByTo: FileRoutesByTo
@@ -158,6 +168,7 @@ export interface FileRouteTypes {
     | '/campaigns'
     | '/profile'
     | '/user-management'
+    | '/print/report'
     | '/'
     | '/campaigns/$campaignId'
     | '/reports/history'
@@ -173,6 +184,7 @@ export interface FileRouteTypes {
     | '/_app/campaigns'
     | '/_app/profile'
     | '/_app/user-management'
+    | '/print/report'
     | '/_app/'
     | '/_app/campaigns_/$campaignId'
     | '/_app/reports/history'
@@ -185,6 +197,7 @@ export interface RootRouteChildren {
   ProfileSetupRoute: typeof ProfileSetupRoute
   SignupRoute: typeof SignupRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
+  PrintReportRoute: typeof PrintReportRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -266,6 +279,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppUserManagementRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/print/report': {
+      id: '/print/report'
+      path: '/print/report'
+      fullPath: '/print/report'
+      preLoaderRoute: typeof PrintReportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app/campaigns_/$campaignId': {
       id: '/_app/campaigns_/$campaignId'
       path: '/campaigns/$campaignId'
@@ -314,6 +334,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProfileSetupRoute: ProfileSetupRoute,
   SignupRoute: SignupRoute,
   VerifyEmailRoute: VerifyEmailRoute,
+  PrintReportRoute: PrintReportRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

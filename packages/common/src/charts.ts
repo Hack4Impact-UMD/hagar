@@ -1,6 +1,5 @@
 import { type } from "arktype";
-import type { UtcDateString } from "@common/dates.ts";
-import { pointInTime } from "@common/dates.ts";
+import { pointInTime, utcDateString } from "@common/dates.ts";
 import { EmailCampaignMetric } from "@common/emails.ts";
 
 // Length caps exist only to bound abuse. They sit far above any real value.
@@ -106,6 +105,11 @@ export type ChartDataInput = typeof chartDataInput.infer;
  * A point-in-time chart has one value, or `null` if its first snapshot is
  * after that time. An over-time chart has its points oldest first.
  */
-export type ChartData =
-  | { type: "VALUE"; value: number | null }
-  | { type: "SERIES"; points: { at: UtcDateString; value: number }[] };
+export const chartData = type({
+  type: "'VALUE'",
+  value: "number | null",
+}).or({
+  type: "'SERIES'",
+  points: type({ at: utcDateString, value: "number" }).array(),
+});
+export type ChartData = typeof chartData.infer;

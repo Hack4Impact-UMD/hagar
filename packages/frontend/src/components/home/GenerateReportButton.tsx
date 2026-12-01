@@ -6,7 +6,6 @@ import { GenerateReportDialog } from "@frontend/components/reports/GenerateRepor
 import type { GeneratedReport } from "@frontend/components/reports/GenerateReportDialog.tsx";
 import { Button } from "@frontend/components/ui/button.tsx";
 import { failureMessage } from "@frontend/lib/reportErrors.ts";
-import { buildReportPdf, uploadReportPdf } from "@frontend/lib/reports.ts";
 import { queryClient, trpc } from "@frontend/lib/trpc.ts";
 
 /**
@@ -20,7 +19,8 @@ export function GenerateReportButton({ view }: { view: View }) {
 
   const generate = useMutation({
     mutationFn: async (): Promise<GeneratedReport> => {
-      // The report is built from the server's latest copy, not the cached one.
+      // Checked against the server's latest copy, not the cached one, so a
+      // view emptied elsewhere doesn't produce a blank report.
       const fresh = await queryClient.fetchQuery({
         ...trpc.views.get.queryOptions({ viewId: view.viewId }),
         staleTime: 0,
@@ -28,20 +28,8 @@ export function GenerateReportButton({ view }: { view: View }) {
       if (fresh.charts.length === 0) {
         throw new Error("This view has no charts yet.");
       }
-      const reportId = crypto.randomUUID();
-      const pdf = await buildReportPdf(fresh);
-      try {
-        await uploadReportPdf(fresh.viewId, reportId, pdf);
-      } catch {
-        throw new Error(
-          "The report could not be uploaded. Try again in a moment.",
-        );
-      }
-      // The backend rejects charts, the path, and the time. It records those itself.
-      const report = await createReport.mutateAsync({
-        viewId: fresh.viewId,
-        reportId,
-      });
+      // The backend prints the PDF, stores it and records the report.
+      const report = await createReport.mutateAsync({ viewId: fresh.viewId });
       return {
         path: report.path,
         takenAt: report.takenAt,
