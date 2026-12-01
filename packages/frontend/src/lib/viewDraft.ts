@@ -1,11 +1,10 @@
+import { MAX_VIEW_NAME_LENGTH } from "@repo/common";
 import type {
   ChartDefinition,
   UpdateViewInput,
   View,
   ViewShareOption,
 } from "@repo/common";
-
-const MAX_NAME_LENGTH = 500;
 
 /**
  * A view can hold the same chart twice, so each draft card carries its own id
@@ -29,10 +28,10 @@ export type DraftChanges = {
   shareOption: ViewShareOption | null;
 };
 
-/** The trimmed name if it is 1 to 500 characters, otherwise `null`. */
+/** The trimmed name if it is 1 to `MAX_VIEW_NAME_LENGTH` characters, otherwise `null`. */
 export function cleanName(raw: string): string | null {
   const name = raw.trim();
-  return name.length > 0 && name.length <= MAX_NAME_LENGTH ? name : null;
+  return name.length > 0 && name.length <= MAX_VIEW_NAME_LENGTH ? name : null;
 }
 
 function newCard(chart: ChartDefinition): DraftCard {
