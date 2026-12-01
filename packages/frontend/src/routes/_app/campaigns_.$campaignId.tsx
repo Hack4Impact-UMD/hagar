@@ -13,10 +13,24 @@ import { CampaignWebTraffic } from "@frontend/components/campaigns/campaign-web-
 import type { WebTrafficDay } from "@frontend/components/campaigns/campaign-web-traffic.tsx";
 import { Button } from "@frontend/components/ui/button.tsx";
 import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
+import { currentYearMonth, parseMonth } from "@frontend/lib/calendarMonth.ts";
+import type { CampaignSearch } from "@frontend/lib/campaignSearch.ts";
+import { parseCampaignSearch } from "@frontend/lib/campaignSearch.ts";
 import { linkedEmails } from "@frontend/lib/campaignDetails.ts";
 import { useDataPageTitle } from "@frontend/lib/dataPageTitle.ts";
 import { pageTitle } from "@frontend/lib/pageTitle.ts";
 import { queryClient, trpc } from "@frontend/lib/trpc.ts";
+
+/**
+ * Where the visitor came from, as carried in the URL. `month` is the calendar
+ * month they were looking at and `list` the campaign list's search, so going
+ * back restores either view as they left it.
+ */
+type BackTarget = {
+  from?: "calendar" | "campaigns";
+  month?: string;
+  list?: CampaignSearch;
+};
 
 /**
  * One campaign. The trailing `_` on `campaigns_` keeps this page out of the
@@ -28,6 +42,26 @@ export const Route = createFileRoute("/_app/campaigns_/$campaignId")({
   // Until the campaign loads, and if it can't. The page then titles itself with
   // the campaign's name.
   head: () => pageTitle("Campaign"),
+  // Where the visitor came from, so the back button returns there. Anything
+  // unrecognised falls back to the campaign list.
+  validateSearch: (search: Record<string, unknown>): BackTarget => {
+    if (search.from === "calendar") {
+      return { from: "calendar", month: parseMonth(search.month) };
+    }
+    if (search.from === "campaigns") {
+      const list = search.list;
+      return {
+        from: "campaigns",
+        // The list's own search, so back restores its filters.
+        list: parseCampaignSearch(
+          typeof list === "object" && list !== null
+            ? (list as Record<string, unknown>)
+            : {},
+        ),
+      };
+    }
+    return {};
+  },
   component: CampaignDetails,
 });
 
@@ -53,6 +87,7 @@ const TEMPLATE_TRAFFIC_DATA: WebTrafficDay[] = Array.from(
 
 function CampaignDetails() {
   const { campaignId } = Route.useParams();
+  const back = Route.useSearch();
   // Fixed per visit so the query key, and with it the cache entry, stays put.
   const sentTo = useMemo(() => nowUtc(), []);
 
@@ -97,14 +132,16 @@ function CampaignDetails() {
         {/* The chevron sits in the page's left padding, so the title lines up
             with the other pages' titles. */}
         <div className="relative flex items-start justify-between gap-4">
-          <BackToCampaigns />
+          <BackButton {...back} />
           <h1
             data-testid="campaign-name"
             className="min-w-0 text-[2.1875rem] leading-none font-bold break-words"
           >
             {campaign.data.name}
           </h1>
-          {canEdit ? <EditCampaignButton campaign={campaign.data} /> : null}
+          {canEdit ? (
+            <EditCampaignButton campaign={campaign.data} back={back} />
+          ) : null}
         </div>
         <p
           data-testid="campaign-region"
@@ -174,7 +211,13 @@ function CampaignDetails() {
 
 // The same dialog as the campaign list's row menu. Only render it for people
 // who can edit.
-function EditCampaignButton({ campaign }: { campaign: Campaign }) {
+function EditCampaignButton({
+  campaign,
+  back,
+}: {
+  campaign: Campaign;
+  back: BackTarget;
+}) {
   const [editing, setEditing] = useState(false);
   const navigate = useNavigate();
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -208,22 +251,47 @@ function EditCampaignButton({ campaign }: { campaign: Campaign }) {
               campaignId: campaign.campaignId,
             }),
           });
-          void navigate({ to: "/campaigns" });
+          if (back.from === "calendar") {
+            void navigate({
+              to: "/calendar",
+              search: { month: back.month ?? currentYearMonth() },
+            });
+          } else {
+            void navigate({ to: "/campaigns", search: back.list ?? {} });
+          }
         }}
       />
     </>
   );
 }
 
-function BackToCampaigns() {
+function BackButton({ from, month, list }: BackTarget) {
+  const className =
+    "text-muted-foreground hover:text-foreground absolute top-2.25 -left-7.75 rounded-md";
+  const icon = <CaretLeftIcon aria-hidden className="size-6" />;
+
+  if (from === "calendar") {
+    return (
+      <Link
+        to="/calendar"
+        search={{ month: month ?? currentYearMonth() }}
+        aria-label="Back to calendar"
+        data-testid="back-to-calendar"
+        className={className}
+      >
+        {icon}
+      </Link>
+    );
+  }
   return (
     <Link
       to="/campaigns"
+      search={list ?? {}}
       aria-label="Back to campaigns"
       data-testid="back-to-campaigns"
-      className="text-muted-foreground hover:text-foreground absolute top-2.25 -left-7.75 rounded-md"
+      className={className}
     >
-      <CaretLeftIcon aria-hidden className="size-6" />
+      {icon}
     </Link>
   );
 }

@@ -1,7 +1,5 @@
 import { type } from "arktype";
-import type { UtcDateString } from "@common/dates.ts";
 import { utcDateString } from "@common/dates.ts";
-import type { EmailCampaignSummary } from "@common/emails.ts";
 import { firestoreDocId } from "@common/ids.ts";
 import { userRegion } from "@common/user.ts";
 import { utmCode } from "@common/utm.ts";
@@ -196,52 +194,3 @@ export const updateCampaignInput = type({
       ctx.mustBe("a campaign that ends on or after the day it starts"),
   );
 export type UpdateCampaignInput = typeof updateCampaignInput.infer;
-
-export type CampaignDateRange = {
-  campaignId: string;
-  startDate: UtcDateString;
-  endDate: UtcDateString;
-};
-
-/**
- * Each campaign runs from its earliest linked email's `sentAt` to its latest.
- * The dates are worked out on read, not stored, since email syncs can change
- * `sentAt`. Campaigns with no dated emails are left out.
- */
-export function campaignDateRanges(
-  _campaigns: readonly Campaign[],
-  _emails: readonly Pick<EmailCampaignSummary, "emailCampaignId" | "sentAt">[],
-): CampaignDateRange[] {
-  const sentAtById = new Map(
-    _emails.map((email) => [email.emailCampaignId, email.sentAt]),
-  );
-
-  const ranges: CampaignDateRange[] = [];
-  for (const campaign of _campaigns) {
-    let startDate: UtcDateString | undefined;
-    let endDate: UtcDateString | undefined;
-
-    for (const item of campaign.linkedItems) {
-      // this only reads EMAILS for now, other linked item types will be added later
-      if (item.type !== "EMAIL") continue;
-      const sentAt = sentAtById.get(item.id);
-      if (!sentAt) continue;
-
-      if (startDate === undefined || sentAt < startDate) {
-        startDate = sentAt;
-      }
-      if (endDate === undefined || sentAt > endDate) {
-        endDate = sentAt;
-      }
-    }
-
-    if (startDate !== undefined && endDate !== undefined) {
-      ranges.push({
-        campaignId: campaign.campaignId,
-        startDate,
-        endDate,
-      });
-    }
-  }
-  return ranges;
-}

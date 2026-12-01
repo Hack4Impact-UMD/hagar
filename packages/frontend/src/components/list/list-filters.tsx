@@ -1,5 +1,5 @@
 import type { KeyboardEvent, ReactNode } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   CaretDownIcon,
@@ -92,12 +92,14 @@ export function SearchBox({
 }) {
   // Typed text lives here so the cursor doesn't jump while the URL catches up.
   const [text, setText] = useState(value);
-  useEffect(() => {
+  const [seenValue, setSeenValue] = useState(value);
+  if (value !== seenValue) {
+    setSeenValue(value);
     // An older value from our own typing doesn't match the URL any more, so
     // it's skipped. Once `value` matches the URL it has settled, whether it
     // came from typing, Back/Forward, "Clear all" or a removed chip.
     if (value === latestValue()) setText(value);
-  }, [value, latestValue]);
+  }
 
   return (
     <div className="relative w-60">
@@ -407,10 +409,10 @@ export function FilterChips<S>({
       className="flex flex-wrap items-center gap-2 text-base leading-none"
     >
       {counts ? (
-        <span role="status" className="text-[#6B6B6B]">
+        <output className="text-[#6B6B6B]">
           Showing {counts.shown} of {counts.total}{" "}
           {counts.total === 1 ? noun : `${noun}s`}
-        </span>
+        </output>
       ) : (
         <Skeleton
           aria-hidden="true"

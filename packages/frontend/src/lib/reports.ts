@@ -1,7 +1,7 @@
 import { MAX_REPORT_BYTES, reportFilePath } from "@repo/common";
 import type { View } from "@repo/common";
 import type { jsPDF } from "jspdf";
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { ref, uploadBytes } from "firebase/storage";
 import { storage } from "@frontend/lib/firebase.ts";
 
 const MARGIN = 48;
@@ -71,10 +71,6 @@ export async function uploadReportPdf(
     contentType: "application/pdf",
   });
   return path;
-}
-
-export function reportDownloadUrl(path: string): Promise<string> {
-  return getDownloadURL(ref(storage, path));
 }
 
 function wrap(doc: jsPDF, text: string, width: number): string[] {
