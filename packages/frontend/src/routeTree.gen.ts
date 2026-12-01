@@ -22,8 +22,6 @@ import { Route as AppProfileRouteImport } from './routes/_app/profile'
 import { Route as AppUserManagementRouteImport } from './routes/_app/user-management'
 import { Route as AppCampaignsCampaignIdRouteImport } from './routes/_app/campaigns_.$campaignId'
 import { Route as AppReportsHistoryRouteImport } from './routes/_app/reports/history'
-import { Route as AppReportsPreviewIndexRouteImport } from './routes/_app/reports/preview.index'
-import { Route as AppReportsPreviewViewIdRouteImport } from './routes/_app/reports/preview.$viewId'
 
 const AppRouteRoute = AppRouteRouteImport.update({
   id: '/_app',
@@ -89,16 +87,6 @@ const AppReportsHistoryRoute = AppReportsHistoryRouteImport.update({
   path: '/reports/history',
   getParentRoute: () => AppRouteRoute,
 } as any)
-const AppReportsPreviewIndexRoute = AppReportsPreviewIndexRouteImport.update({
-  id: '/reports/preview/',
-  path: '/reports/preview/',
-  getParentRoute: () => AppRouteRoute,
-} as any)
-const AppReportsPreviewViewIdRoute = AppReportsPreviewViewIdRouteImport.update({
-  id: '/reports/preview/$viewId',
-  path: '/reports/preview/$viewId',
-  getParentRoute: () => AppRouteRoute,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -113,8 +101,6 @@ export interface FileRoutesByFullPath {
   '/user-management': typeof AppUserManagementRoute
   '/campaigns/$campaignId': typeof AppCampaignsCampaignIdRoute
   '/reports/history': typeof AppReportsHistoryRoute
-  '/reports/preview/$viewId': typeof AppReportsPreviewViewIdRoute
-  '/reports/preview/': typeof AppReportsPreviewIndexRoute
 }
 export interface FileRoutesByTo {
   '/awaiting-approval': typeof AwaitingApprovalRoute
@@ -129,8 +115,6 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/campaigns/$campaignId': typeof AppCampaignsCampaignIdRoute
   '/reports/history': typeof AppReportsHistoryRoute
-  '/reports/preview/$viewId': typeof AppReportsPreviewViewIdRoute
-  '/reports/preview': typeof AppReportsPreviewIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -147,8 +131,6 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/campaigns_/$campaignId': typeof AppCampaignsCampaignIdRoute
   '/_app/reports/history': typeof AppReportsHistoryRoute
-  '/_app/reports/preview/$viewId': typeof AppReportsPreviewViewIdRoute
-  '/_app/reports/preview/': typeof AppReportsPreviewIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -165,8 +147,6 @@ export interface FileRouteTypes {
     | '/user-management'
     | '/campaigns/$campaignId'
     | '/reports/history'
-    | '/reports/preview/$viewId'
-    | '/reports/preview/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/awaiting-approval'
@@ -181,8 +161,6 @@ export interface FileRouteTypes {
     | '/'
     | '/campaigns/$campaignId'
     | '/reports/history'
-    | '/reports/preview/$viewId'
-    | '/reports/preview'
   id:
     | '__root__'
     | '/_app'
@@ -198,8 +176,6 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/campaigns_/$campaignId'
     | '/_app/reports/history'
-    | '/_app/reports/preview/$viewId'
-    | '/_app/reports/preview/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -304,20 +280,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppReportsHistoryRouteImport
       parentRoute: typeof AppRouteRoute
     }
-    '/_app/reports/preview/': {
-      id: '/_app/reports/preview/'
-      path: '/reports/preview'
-      fullPath: '/reports/preview/'
-      preLoaderRoute: typeof AppReportsPreviewIndexRouteImport
-      parentRoute: typeof AppRouteRoute
-    }
-    '/_app/reports/preview/$viewId': {
-      id: '/_app/reports/preview/$viewId'
-      path: '/reports/preview/$viewId'
-      fullPath: '/reports/preview/$viewId'
-      preLoaderRoute: typeof AppReportsPreviewViewIdRouteImport
-      parentRoute: typeof AppRouteRoute
-    }
   }
 }
 
@@ -329,8 +291,6 @@ interface AppRouteRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
   AppCampaignsCampaignIdRoute: typeof AppCampaignsCampaignIdRoute
   AppReportsHistoryRoute: typeof AppReportsHistoryRoute
-  AppReportsPreviewViewIdRoute: typeof AppReportsPreviewViewIdRoute
-  AppReportsPreviewIndexRoute: typeof AppReportsPreviewIndexRoute
 }
 
 const AppRouteRouteChildren: AppRouteRouteChildren = {
@@ -341,8 +301,6 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppIndexRoute: AppIndexRoute,
   AppCampaignsCampaignIdRoute: AppCampaignsCampaignIdRoute,
   AppReportsHistoryRoute: AppReportsHistoryRoute,
-  AppReportsPreviewViewIdRoute: AppReportsPreviewViewIdRoute,
-  AppReportsPreviewIndexRoute: AppReportsPreviewIndexRoute,
 }
 
 const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(
