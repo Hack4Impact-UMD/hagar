@@ -716,6 +716,24 @@ function emailMetricOverTime(
   };
 }
 
+// The same hex values the chart editor offers.
+const RED = "#dc2626" as const;
+const ORANGE = "#c75c3b" as const;
+const AMBER = "#d97706" as const;
+const GREEN = "#16a34a" as const;
+const TEAL = "#0d9488" as const;
+const BLUE = "#2563eb" as const;
+const INDIGO = "#4f46e5" as const;
+const PURPLE = "#9333ea" as const;
+const PINK = "#db2777" as const;
+
+function colored(
+  color: NonNullable<ChartDefinition["color"]>,
+  chart: ChartDefinition,
+): ChartDefinition {
+  return { ...chart, color };
+}
+
 type ViewSpec = {
   slug: string;
   name: string;
@@ -809,6 +827,100 @@ const VIEW_SPECS: ViewSpec[] = [
       emailMetric("March newsletter opens", "au-march", "uniqOpens"),
     ],
     updatedDaysAgo: 14,
+  },
+  // Enough charts to fill several report pages, every chart kind and color,
+  // and titles long enough to wrap, for checking report layout.
+  {
+    slug: "report-stress-test",
+    name: "Report stress test with a long view name to check that the report header wraps",
+    author: "admin",
+    shareOption: "ANYONE_VIEW",
+    charts: [
+      colored(RED, listSize("Newsletter subscribers", "mc-newsletter")),
+      colored(
+        ORANGE,
+        listGrowth(
+          "Newsletter subscribers over the last quarter",
+          "mc-newsletter",
+          11,
+        ),
+      ),
+      colored(AMBER, listSize("Monthly donors", "mc-donors")),
+      colored(GREEN, listGrowth("Monthly donors over time", "mc-donors", 11)),
+      colored(
+        TEAL,
+        listSize(
+          "Major donors in the United States and Canada",
+          "virtuous-major-donors",
+        ),
+      ),
+      colored(
+        BLUE,
+        listGrowth("Major donors over time", "virtuous-major-donors", 11),
+      ),
+      colored(INDIGO, listSize("Volunteers", "virtuous-volunteers")),
+      colored(
+        PURPLE,
+        listGrowth("Volunteers over time", "virtuous-volunteers", 11),
+      ),
+      colored(
+        PINK,
+        emailMetric("Winter Appeal unique opens", "au-winter", "uniqOpens"),
+      ),
+      colored(
+        RED,
+        emailMetricOverTime(
+          "Winter Appeal opens over time",
+          "au-winter",
+          "uniqOpens",
+          5,
+        ),
+      ),
+      colored(
+        ORANGE,
+        emailMetric("Winter Appeal clicks", "au-winter", "uniqClicks"),
+      ),
+      colored(
+        AMBER,
+        emailMetricOverTime(
+          "Matariki Giving Drive clicks over time since the email went out to every New Zealand supporter",
+          "nz-matariki",
+          "uniqClicks",
+          4,
+        ),
+      ),
+      colored(GREEN, emailMetric("Matariki bounces", "nz-matariki", "bounced")),
+      colored(
+        TEAL,
+        emailMetric("Matariki unsubscribes", "nz-matariki", "unsubscribers"),
+      ),
+      colored(
+        BLUE,
+        emailMetric("Kia Ora Newsletter opens", "nz-kia-ora", "uniqOpens"),
+      ),
+      colored(
+        INDIGO,
+        emailMetricOverTime(
+          "Kia Ora Newsletter opens over time",
+          "nz-kia-ora",
+          "uniqOpens",
+          8,
+        ),
+      ),
+      colored(
+        PURPLE,
+        emailMetric("March Newsletter opens", "au-march", "uniqOpens"),
+      ),
+      colored(
+        PINK,
+        emailMetric(
+          "A chart with an unusually long title that should wrap across several lines in both the view and the report without being cut off",
+          "au-march",
+          "uniqClicks",
+        ),
+      ),
+    ],
+    updatedDaysAgo: 0,
   },
 ];
 

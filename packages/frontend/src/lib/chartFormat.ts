@@ -1,4 +1,16 @@
-import type { UtcDateString } from "@repo/common";
+import type { ChartDefinition, UtcDateString } from "@repo/common";
+import { EMAIL_CAMPAIGN_METRIC_LABELS } from "@frontend/lib/emailMetrics.ts";
+
+/** The metric under a chart's title, for charts that show one. */
+export function chartSubtitle(chart: ChartDefinition): string | null {
+  switch (chart.chartId) {
+    case "EMAIL_CAMPAIGN_METRIC":
+    case "EMAIL_CAMPAIGN_METRIC_OVER_TIME":
+      return EMAIL_CAMPAIGN_METRIC_LABELS[chart.params.metric];
+    default:
+      return null;
+  }
+}
 
 const countFormat = new Intl.NumberFormat();
 
