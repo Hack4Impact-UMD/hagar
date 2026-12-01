@@ -208,17 +208,16 @@ export type CampaignDateRange = {
  * The dates are worked out on read, not stored, since email syncs can change
  * `sentAt`. Campaigns with no dated emails are left out.
  */
-
 export function campaignDateRanges(
-  campaigns: readonly Campaign[],
-  emails: readonly Pick<EmailCampaignSummary, "emailCampaignId" | "sentAt">[],
+  _campaigns: readonly Campaign[],
+  _emails: readonly Pick<EmailCampaignSummary, "emailCampaignId" | "sentAt">[],
 ): CampaignDateRange[] {
   const sentAtById = new Map(
-    emails.map((email) => [email.emailCampaignId, email.sentAt]),
+    _emails.map((email) => [email.emailCampaignId, email.sentAt]),
   );
 
   const ranges: CampaignDateRange[] = [];
-  for (const campaign of campaigns) {
+  for (const campaign of _campaigns) {
     let startDate: UtcDateString | undefined;
     let endDate: UtcDateString | undefined;
 
