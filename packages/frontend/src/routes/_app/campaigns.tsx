@@ -1,4 +1,4 @@
-import { campaignDateRanges, isActive, nowUtc } from "@repo/common";
+import { isActive, nowUtc } from "@repo/common";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -19,7 +19,6 @@ import {
   CampaignTableMessage,
   CampaignTableSkeleton,
 } from "@frontend/components/campaigns-list/campaign-table.tsx";
-import type { CampaignRow } from "@frontend/lib/campaign-list.ts";
 import {
   filterCampaigns,
   sortCampaigns,
@@ -51,17 +50,10 @@ function Campaigns() {
   // Viewers can read campaigns but not add them; the backend enforces this too.
   const canEdit = !!me && isActive(me) && me.role !== "Viewer";
   const campaigns = useQuery(trpc.campaigns.list.queryOptions());
-  const emails = useQuery(trpc.emails.campaigns.queryOptions({ sentTo: now }));
-  const rows = useMemo((): CampaignRow[] | null | undefined => {
-    if (!campaigns.data || !emails.data) return undefined;
-    try {
-      const ranges = campaignDateRanges(campaigns.data, emails.data);
-      return toCampaignRows(campaigns.data, ranges, new Date(now));
-    } catch (error) {
-      console.error(error);
-      return null;
-    }
-  }, [campaigns.data, emails.data, now]);
+  const rows = useMemo(
+    () => campaigns.data && toCampaignRows(campaigns.data, new Date(now)),
+    [campaigns.data, now],
+  );
 
   const sort = toSortDirection(search);
   const visible = useMemo(
@@ -74,10 +66,7 @@ function Campaigns() {
     [rows, search, sort, now],
   );
 
-  const retry = () => {
-    void campaigns.refetch();
-    void emails.refetch();
-  };
+  const retry = () => void campaigns.refetch();
   const router = useRouter();
   // The search text in the URL right now. `search` can trail it by a render
   // or two while the router catches up with typing.
@@ -96,7 +85,7 @@ function Campaigns() {
   // Clears the search and every filter, but keeps the chosen sort order.
   const clearFilters = () => setSearch((prev) => ({ sort: prev.sort }));
   const sortProps = { sort, onToggleSort: toggleSort };
-  const failed = campaigns.isError || emails.isError || rows === null;
+  const failed = campaigns.isError;
 
   let body: ReactNode;
   if (failed) {

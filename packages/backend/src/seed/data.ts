@@ -574,6 +574,18 @@ const CAMPAIGN_SPECS: CampaignSpec[] = [
     emails: ["nz-matariki", "nz-kia-ora", "nz-impact"],
     updatedDaysAgo: 4,
   },
+  {
+    slug: "giving-tuesday-us",
+    name: "Giving Tuesday 2027",
+    region: "US",
+    color: "Green",
+    startDaysAgo: -20,
+    endDaysAgo: -50,
+    notes: "Planned ahead of the season; nothing has gone out yet.",
+    utmCodes: ["gt27"],
+    emails: [],
+    updatedDaysAgo: 1,
+  },
 ];
 
 function buildCampaigns(now: Date, emailCampaigns: SeedEmailCampaign[]) {

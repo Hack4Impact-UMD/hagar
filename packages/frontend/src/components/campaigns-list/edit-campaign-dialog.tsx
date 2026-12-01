@@ -211,7 +211,7 @@ function EditCampaignBody({
               >
                 Linked content
                 <span className="rounded-full bg-[#F9F6F1] px-2 text-xs leading-5 text-[#6B6B6B] in-data-[state=active]:bg-primary in-data-[state=active]:text-primary-foreground">
-                  {campaign.linkedItems.length}
+                  {linked.length}
                 </span>
               </TabsPrimitive.Trigger>
             </TabsPrimitive.List>
@@ -450,7 +450,7 @@ function UtmCodesField({
           className={FIELD_BOX}
         />
       </label>
-      <p id={`${id}-utm-hint`} className="text-xs text-[#6B6B6B]">
+      <p id={`${id}-utm-hint`} className="text-[0.875rem] text-[#6B6B6B]">
         Add UTM codes to find content linked to this campaign.
       </p>
 
@@ -459,7 +459,7 @@ function UtmCodesField({
           {codes.map((code) => (
             <li
               key={code}
-              className="inline-flex items-center gap-1 rounded-full bg-primary/15 py-0.5 pr-1.5 pl-2.5 text-xs font-medium text-primary"
+              className="inline-flex items-center gap-1 rounded-full bg-[#F1DED2] py-1 pr-2 pl-2.5 text-xs font-medium text-amber-700"
             >
               {code}
               <button
@@ -468,9 +468,9 @@ function UtmCodesField({
                 onClick={() =>
                   onChange(codes.filter((other) => other !== code))
                 }
-                className="flex size-4 cursor-pointer items-center justify-center rounded-full hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                className="flex size-4 cursor-pointer items-center justify-center rounded-full text-amber-700 hover:bg-amber-700/10 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
               >
-                <XIcon weight="bold" className="size-2.5" />
+                <XIcon weight="bold" className="size-3" />
               </button>
             </li>
           ))}
