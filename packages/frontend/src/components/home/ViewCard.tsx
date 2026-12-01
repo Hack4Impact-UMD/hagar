@@ -8,13 +8,13 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { ChartWidth } from "@repo/common";
 import { cn } from "cn";
-import type { ComponentProps } from "react";
+import type { ComponentProps, MouseEvent } from "react";
 import { SlidingText } from "@frontend/components/home/ViewPicker.tsx";
 
 /** What a card needs while its view is being customized. */
 type EditControls = {
   onEdit: () => void;
-  onRemove: () => void;
+  onRemove: (event: MouseEvent<HTMLButtonElement>) => void;
   disabled?: boolean;
   /** Spread onto the drag handle; the handle is the only place a drag starts. */
   handleProps?: ComponentProps<"button">;

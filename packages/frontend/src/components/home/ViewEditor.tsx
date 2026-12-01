@@ -16,7 +16,7 @@ import { PencilSimpleIcon } from "@phosphor-icons/react";
 import { MAX_VIEW_NAME_LENGTH, chartWidth } from "@repo/common";
 import type { ChartDefinition, View, ViewShareOption } from "@repo/common";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { AnalyticDialog } from "@frontend/components/home/AnalyticDialog.tsx";
 import {
   PICKER_CONTENT_CLASS,
@@ -87,6 +87,10 @@ export function ViewEditor({
   const [dialogTarget, setDialogTarget] = useState<string | null>(null);
   // The card whose removal is being confirmed.
   const [removingId, setRemovingId] = useState<string | null>(null);
+  // Where focus goes when the removal dialog closes: the button that opened it,
+  // or the name field once that button's card is gone.
+  const removeButton = useRef<HTMLElement | null>(null);
+  const nameField = useRef<HTMLInputElement>(null);
   const update = useMutation(trpc.views.update.mutationOptions());
   const setShareOption = useMutation(
     trpc.views.setShareOption.mutationOptions(),
@@ -211,6 +215,7 @@ export function ViewEditor({
                   {draft.name || " "}
                 </span>
                 <input
+                  ref={nameField}
                   value={draft.name}
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                   // Without this, the input's default width of about 20
@@ -283,7 +288,10 @@ export function ViewEditor({
                   width={chartWidth(card.chart)}
                   edit={{
                     onEdit: () => setDialogTarget(card.id),
-                    onRemove: () => setRemovingId(card.id),
+                    onRemove: (event) => {
+                      removeButton.current = event.currentTarget;
+                      setRemovingId(card.id);
+                    },
                     disabled: saving,
                   }}
                 />
@@ -319,6 +327,12 @@ export function ViewEditor({
 
       <ConfirmDeleteAnalytic
         name={removedCard?.chart.name}
+        onCloseAutoFocus={(event) => {
+          // The dialog has no trigger element, so it would drop focus on the page.
+          event.preventDefault();
+          const opener = removeButton.current;
+          (opener?.isConnected ? opener : nameField.current)?.focus();
+        }}
         onOpenChange={(open) => {
           if (!open) setRemovingId(null);
         }}
@@ -350,15 +364,20 @@ export function ViewEditor({
 function ConfirmDeleteAnalytic({
   name,
   onOpenChange,
+  onCloseAutoFocus,
   onConfirm,
 }: {
   name: string | undefined;
   onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (event: Event) => void;
   onConfirm: () => void;
 }) {
   return (
     <Dialog open={name !== undefined} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-4 sm:max-w-lg">
+      <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
+        className="gap-4 sm:max-w-lg"
+      >
         <DialogHeader>
           <DialogTitle>Delete Analytic?</DialogTitle>
           <DialogDescription>
