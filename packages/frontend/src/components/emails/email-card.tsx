@@ -14,11 +14,14 @@ export function EmailCard({ className, ...props }: ComponentProps<"section">) {
   );
 }
 
-export function EmailCardTitle({ className, ...props }: ComponentProps<"h2">) {
+export function EmailCardTitle({
+  className,
+  children,
+  ...props
+}: ComponentProps<"h2">) {
   return (
-    <h2
-      className={cn("text-xl leading-none font-bold", className)}
-      {...props}
-    />
+    <h2 className={cn("text-xl leading-none font-bold", className)} {...props}>
+      {children}
+    </h2>
   );
 }
