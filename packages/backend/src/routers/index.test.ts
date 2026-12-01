@@ -100,6 +100,7 @@ vi.mock("@backend/services/emails.ts", () => {
     Promise.resolve({ actor: actor.uid });
   return {
     listEmailCampaigns: echoActor,
+    getEmailCampaign: echoActor,
     listEmailLists: echoActor,
   };
 });
@@ -164,6 +165,7 @@ const readCalls = [
   (as: Caller) => as.views.list(),
   (as: Caller) => as.views.get({ viewId }),
   (as: Caller) => as.emails.campaigns({ sentTo: NOW_ISO }),
+  (as: Caller) => as.emails.get({ emailCampaignId: "email-1" }),
   (as: Caller) => as.emails.lists(),
   (as: Caller) => as.charts.data({ chart: chart("Subscribers") }),
 ];
@@ -455,6 +457,11 @@ describe("appRouter", () => {
     await expect(
       viewer.emails.campaigns({ sentTo: NOW_ISO, region: "US" } as {
         sentTo: string;
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      viewer.emails.get({ emailCampaignId: "email-1", extra: true } as {
+        emailCampaignId: string;
       }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(

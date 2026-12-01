@@ -1,10 +1,13 @@
 import { EmailList, StoredEmailCampaignRecord } from "@repo/common";
 import type {
   ActiveUserProfile,
+  EmailCampaignRecord,
   EmailCampaignSummary,
   EmailListSummary,
+  GetEmailCampaignInput,
   ListEmailCampaignsInput,
 } from "@repo/common";
+import { TRPCError } from "@trpc/server";
 import type { Firestore } from "firebase-admin/firestore";
 
 const CAMPAIGNS_COLLECTION = "email-campaigns";
@@ -18,6 +21,9 @@ const parseCampaignSummary = StoredEmailCampaignRecord.pick(
   "sentAt",
   "utmCodes",
 ).onUndeclaredKey("delete");
+
+// Drops any stray fields in the document so they never reach the client.
+const parseCampaignRecord = StoredEmailCampaignRecord.onUndeclaredKey("delete");
 
 const parseListSummary = EmailList.pick("name", "platform").onUndeclaredKey(
   "delete",
@@ -54,6 +60,25 @@ export async function listEmailCampaigns(
     .filter((email) => email.sentAt === undefined)
     .toSorted((a, b) => a.name.localeCompare(b.name));
   return [...dated, ...undated];
+}
+
+/** Returns one email with all its stats, or throws `NOT_FOUND`. */
+export async function getEmailCampaign(
+  db: Firestore,
+  _actor: ActiveUserProfile,
+  input: GetEmailCampaignInput,
+): Promise<EmailCampaignRecord> {
+  const doc = await db
+    .collection(CAMPAIGNS_COLLECTION)
+    .doc(input.emailCampaignId)
+    .get();
+  if (!doc.exists) {
+    throw new TRPCError({
+      code: "NOT_FOUND",
+      message: "That email does not exist.",
+    });
+  }
+  return { emailCampaignId: doc.id, ...parseCampaignRecord.assert(doc.data()) };
 }
 
 /** Lists every email list, sorted by name. */
