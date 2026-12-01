@@ -7,7 +7,10 @@ import type { ReactNode } from "react";
 import { NewViewDialog } from "@frontend/components/home/NewViewDialog.tsx";
 import { ViewPicker } from "@frontend/components/home/ViewPicker.tsx";
 import { ViewEditor } from "@frontend/components/home/ViewEditor.tsx";
-import { ViewCard } from "@frontend/components/home/ViewCard.tsx";
+import {
+  AddAnalyticCard,
+  ViewCard,
+} from "@frontend/components/home/ViewCard.tsx";
 import { Button } from "@frontend/components/ui/button.tsx";
 import { Separator } from "@frontend/components/ui/separator.tsx";
 import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
@@ -125,7 +128,7 @@ function HomeContent({
         ) : (
           // Starts right at the line, so cards scroll up to it through the
           // top padding.
-          <div className="-mx-4 min-h-[300px] flex-1 overflow-y-auto px-4 pt-10 pb-6">
+          <div className="-mx-4 min-h-75 flex-1 overflow-y-auto px-4 pt-10 pb-6">
             {body}
           </div>
         )}
@@ -175,7 +178,13 @@ function HomeContent({
         onNotice={onNotice}
       />
     ) : (
-      <ViewDetails viewId={selected.viewId} onNotice={onNotice} />
+      <ViewDetails
+        viewId={selected.viewId}
+        onNotice={onNotice}
+        onAddAnalytic={
+          canEdit ? () => void startCustomizing(selected.viewId) : undefined
+        }
+      />
     ),
     <>
       <ViewPicker
@@ -190,8 +199,9 @@ function HomeContent({
       {canEdit && (
         <Button
           disabled={startingEdit}
+          size="toolbar"
           onClick={() => void startCustomizing(selected.viewId)}
-          className="h-8 w-37 gap-1 rounded-sm px-2.5 text-sm font-medium"
+          className="w-37"
         >
           {startingEdit ? "Opening…" : "Customize View"}
         </Button>
@@ -217,8 +227,10 @@ function PageHeader({
       </h1>
       <div className="flex min-h-8 items-center justify-between gap-4">
         {view && (
-          <p className="text-2xl leading-none font-medium text-[#808080]">
-            Showing {view.charts.length} analytics in {view.name} view
+          <p className="text-2xl leading-none font-medium text-muted-foreground">
+            {view.charts.length === 0
+              ? "Add an analytic to get started"
+              : `Showing ${view.charts.length} analytics in ${view.name} view.`}
           </p>
         )}
         {children && (
@@ -233,9 +245,12 @@ function PageHeader({
 function ViewDetails({
   viewId,
   onNotice,
+  onAddAnalytic,
 }: {
   viewId: string;
   onNotice: (message: string) => void;
+  /** Set when the user can edit the view; an empty view then offers a tile that starts customizing. */
+  onAddAnalytic?: () => void;
 }) {
   const queryClient = useQueryClient();
   const view = useQuery(trpc.views.get.queryOptions({ viewId }));
@@ -270,7 +285,7 @@ function ViewDetails({
 
   return (
     <section>
-      {charts.length === 0 ? (
+      {charts.length === 0 && !onAddAnalytic ? (
         <p>This view has no cards yet</p>
       ) : (
         <ul className="grid gap-12.5 md:grid-cols-3">
@@ -282,6 +297,9 @@ function ViewDetails({
               width={chartWidth(chart)}
             />
           ))}
+          {charts.length === 0 && onAddAnalytic && (
+            <AddAnalyticCard onClick={onAddAnalytic} />
+          )}
         </ul>
       )}
     </section>
