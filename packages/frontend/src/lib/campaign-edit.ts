@@ -29,6 +29,19 @@ export function campaignDetailsForm(campaign: Campaign): CampaignDetailsForm {
   };
 }
 
+/**
+ * The form as shown: the live campaign with the user's own edits on top.
+ * Only edited fields are kept, so a field the user never touched follows the
+ * campaign when it refetches, and Save doesn't write back a stale copy over
+ * another editor's change.
+ */
+export function editedDetailsForm(
+  campaign: Campaign,
+  edits: Partial<CampaignDetailsForm>,
+): CampaignDetailsForm {
+  return { ...campaignDetailsForm(campaign), ...edits };
+}
+
 /** What Save would send, or null while the form can't be saved. */
 export function detailsUpdate(
   campaignId: string,

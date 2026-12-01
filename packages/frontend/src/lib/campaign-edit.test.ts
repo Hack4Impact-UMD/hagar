@@ -4,6 +4,7 @@ import {
   addUtmCode,
   campaignDetailsForm,
   detailsUpdate,
+  editedDetailsForm,
   hasDetailChanges,
 } from "@frontend/lib/campaign-edit.ts";
 
@@ -25,6 +26,17 @@ const form = (
 ) => ({
   ...campaignDetailsForm(CAMPAIGN),
   ...changes,
+});
+
+describe("editedDetailsForm", () => {
+  it("follows the live campaign for fields the user hasn't edited", () => {
+    const renamed = { ...CAMPAIGN, name: "Renamed elsewhere" };
+    const form = editedDetailsForm(renamed, { color: "Pink" });
+    expect(form.name).toBe("Renamed elsewhere");
+    expect(form.color).toBe("Pink");
+    const update = detailsUpdate("c1", form);
+    expect(update?.name).toBe("Renamed elsewhere");
+  });
 });
 
 describe("detailsUpdate", () => {

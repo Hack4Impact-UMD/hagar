@@ -1,6 +1,8 @@
 import type { EmailCampaignSummary, LinkedItem } from "@repo/common";
 import { describe, expect, it } from "vitest";
 import {
+  applyLinkedItemChanges,
+  combineLinkedItemChanges,
   describeLinkedItems,
   filterLinkedContent,
   hasLinkedItemChanges,
@@ -98,5 +100,52 @@ describe("linkedItemChanges", () => {
       [link("e2"), link("e1")],
     );
     expect(hasLinkedItemChanges(changes)).toBe(false);
+  });
+});
+
+describe("applyLinkedItemChanges", () => {
+  it("removes and adds on top of the live links", () => {
+    expect(
+      applyLinkedItemChanges([link("e1"), link("e2")], {
+        add: [link("e3")],
+        remove: [link("e1")],
+      }),
+    ).toEqual([link("e2"), link("e3")]);
+  });
+
+  it("keeps a link another editor added while the dialog was open", () => {
+    const pending = { add: [link("e3")], remove: [] };
+    const live = [link("e1"), link("other")];
+    const shown = applyLinkedItemChanges(live, pending);
+    expect(linkedItemChanges(live, shown)).toEqual({
+      add: [link("e3")],
+      remove: [],
+    });
+  });
+
+  it("doesn't add a link twice when someone else already added it", () => {
+    expect(
+      applyLinkedItemChanges([link("e3")], { add: [link("e3")], remove: [] }),
+    ).toEqual([link("e3")]);
+  });
+});
+
+describe("combineLinkedItemChanges", () => {
+  it("cancels a pending removal when the link is added back", () => {
+    expect(
+      combineLinkedItemChanges(
+        { add: [], remove: [link("e1")] },
+        { add: [link("e1")], remove: [] },
+      ),
+    ).toEqual({ add: [], remove: [] });
+  });
+
+  it("cancels a pending add when the link is removed again", () => {
+    expect(
+      combineLinkedItemChanges(
+        { add: [link("e3")], remove: [] },
+        { add: [], remove: [link("e3")] },
+      ),
+    ).toEqual({ add: [], remove: [] });
   });
 });
