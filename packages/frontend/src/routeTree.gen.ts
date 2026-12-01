@@ -21,6 +21,7 @@ import { Route as AppCampaignsRouteImport } from './routes/_app/campaigns'
 import { Route as AppProfileRouteImport } from './routes/_app/profile'
 import { Route as AppUserManagementRouteImport } from './routes/_app/user-management'
 import { Route as AppCampaignsCampaignIdRouteImport } from './routes/_app/campaigns_.$campaignId'
+import { Route as AppEmailsDetailsRouteImport } from './routes/_app/emails/details'
 import { Route as AppReportsHistoryRouteImport } from './routes/_app/reports/history'
 import { Route as AppReportsPreviewIndexRouteImport } from './routes/_app/reports/preview.index'
 import { Route as AppReportsPreviewViewIdRouteImport } from './routes/_app/reports/preview.$viewId'
@@ -84,6 +85,11 @@ const AppCampaignsCampaignIdRoute = AppCampaignsCampaignIdRouteImport.update({
   path: '/campaigns/$campaignId',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const AppEmailsDetailsRoute = AppEmailsDetailsRouteImport.update({
+  id: '/emails/details',
+  path: '/emails/details',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const AppReportsHistoryRoute = AppReportsHistoryRouteImport.update({
   id: '/reports/history',
   path: '/reports/history',
@@ -112,6 +118,7 @@ export interface FileRoutesByFullPath {
   '/profile': typeof AppProfileRoute
   '/user-management': typeof AppUserManagementRoute
   '/campaigns/$campaignId': typeof AppCampaignsCampaignIdRoute
+  '/emails/details': typeof AppEmailsDetailsRoute
   '/reports/history': typeof AppReportsHistoryRoute
   '/reports/preview/$viewId': typeof AppReportsPreviewViewIdRoute
   '/reports/preview/': typeof AppReportsPreviewIndexRoute
@@ -128,6 +135,7 @@ export interface FileRoutesByTo {
   '/user-management': typeof AppUserManagementRoute
   '/': typeof AppIndexRoute
   '/campaigns/$campaignId': typeof AppCampaignsCampaignIdRoute
+  '/emails/details': typeof AppEmailsDetailsRoute
   '/reports/history': typeof AppReportsHistoryRoute
   '/reports/preview/$viewId': typeof AppReportsPreviewViewIdRoute
   '/reports/preview': typeof AppReportsPreviewIndexRoute
@@ -146,6 +154,7 @@ export interface FileRoutesById {
   '/_app/user-management': typeof AppUserManagementRoute
   '/_app/': typeof AppIndexRoute
   '/_app/campaigns_/$campaignId': typeof AppCampaignsCampaignIdRoute
+  '/_app/emails/details': typeof AppEmailsDetailsRoute
   '/_app/reports/history': typeof AppReportsHistoryRoute
   '/_app/reports/preview/$viewId': typeof AppReportsPreviewViewIdRoute
   '/_app/reports/preview/': typeof AppReportsPreviewIndexRoute
@@ -164,6 +173,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/user-management'
     | '/campaigns/$campaignId'
+    | '/emails/details'
     | '/reports/history'
     | '/reports/preview/$viewId'
     | '/reports/preview/'
@@ -180,6 +190,7 @@ export interface FileRouteTypes {
     | '/user-management'
     | '/'
     | '/campaigns/$campaignId'
+    | '/emails/details'
     | '/reports/history'
     | '/reports/preview/$viewId'
     | '/reports/preview'
@@ -197,6 +208,7 @@ export interface FileRouteTypes {
     | '/_app/user-management'
     | '/_app/'
     | '/_app/campaigns_/$campaignId'
+    | '/_app/emails/details'
     | '/_app/reports/history'
     | '/_app/reports/preview/$viewId'
     | '/_app/reports/preview/'
@@ -297,6 +309,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCampaignsCampaignIdRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/emails/details': {
+      id: '/_app/emails/details'
+      path: '/emails/details'
+      fullPath: '/emails/details'
+      preLoaderRoute: typeof AppEmailsDetailsRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/reports/history': {
       id: '/_app/reports/history'
       path: '/reports/history'
@@ -328,6 +347,7 @@ interface AppRouteRouteChildren {
   AppUserManagementRoute: typeof AppUserManagementRoute
   AppIndexRoute: typeof AppIndexRoute
   AppCampaignsCampaignIdRoute: typeof AppCampaignsCampaignIdRoute
+  AppEmailsDetailsRoute: typeof AppEmailsDetailsRoute
   AppReportsHistoryRoute: typeof AppReportsHistoryRoute
   AppReportsPreviewViewIdRoute: typeof AppReportsPreviewViewIdRoute
   AppReportsPreviewIndexRoute: typeof AppReportsPreviewIndexRoute
@@ -340,6 +360,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppUserManagementRoute: AppUserManagementRoute,
   AppIndexRoute: AppIndexRoute,
   AppCampaignsCampaignIdRoute: AppCampaignsCampaignIdRoute,
+  AppEmailsDetailsRoute: AppEmailsDetailsRoute,
   AppReportsHistoryRoute: AppReportsHistoryRoute,
   AppReportsPreviewViewIdRoute: AppReportsPreviewViewIdRoute,
   AppReportsPreviewIndexRoute: AppReportsPreviewIndexRoute,
