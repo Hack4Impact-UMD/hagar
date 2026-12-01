@@ -61,7 +61,7 @@ function UserManagement() {
             data-testid="user-management"
             className="text-[2.1875rem] font-bold text-black leading-[normal]"
           >
-            User Management
+            User management
           </h1>
           <p className="text-[1.5rem] text-[#808080] leading-[normal]">
             {SUBTITLES[view]}
@@ -80,14 +80,14 @@ function UserManagement() {
             {view === "users" ? (
               <>
                 <UserPlusIcon className="size-6" aria-hidden />
-                Pending Requests
+                Pending requests
                 {pending.data ? ` (${pending.data.length})` : ""}
                 <span aria-hidden>→</span>
               </>
             ) : (
               <>
                 <span aria-hidden>←</span>
-                View Users
+                View users
               </>
             )}
           </button>

@@ -79,6 +79,7 @@ vi.mock("@backend/services/views.ts", () => {
     createView: echoActor,
     copyView: echoActor,
     updateView: echoActor,
+    deleteView: echoActor,
     setViewShareOption: echoActor,
   };
 });
@@ -172,6 +173,7 @@ const viewWriteCalls = [
   (as: Caller) => as.views.create({ name: "Q3 overview" }),
   (as: Caller) => as.views.copy({ viewId }),
   (as: Caller) => as.views.update({ viewId, name: "Renamed" }),
+  (as: Caller) => as.views.delete({ viewId }),
   (as: Caller) =>
     as.views.setShareOption({ viewId, shareOption: "ANYONE_VIEW" }),
 ];

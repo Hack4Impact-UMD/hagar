@@ -43,7 +43,7 @@ export function PasswordSection({ password, onCancel }: PasswordSectionProps) {
               className="h-5.5 w-40 justify-end px-0 text-lg leading-none font-bold text-[#c75c3b] opacity-80 hover:bg-transparent hover:text-[#c75c3b] md:mr-[0.84375rem]"
               onClick={password.start}
             >
-              Change Password
+              Change password
             </Button>
           )
         }
@@ -52,7 +52,7 @@ export function PasswordSection({ password, onCancel }: PasswordSectionProps) {
           <>
             <div className="grid grid-cols-1 gap-6 md:grid-cols-[repeat(3,minmax(0,16.4375rem))] md:gap-x-40 md:gap-y-11.25">
               <PasswordField
-                label="Old Password"
+                label="Old password"
                 testId="oldPassword"
                 autoComplete="current-password"
                 value={password.oldPassword}
@@ -86,7 +86,7 @@ export function PasswordSection({ password, onCancel }: PasswordSectionProps) {
                 }
               />
               <PasswordField
-                label="New Password"
+                label="New password"
                 testId="newPassword"
                 autoComplete="new-password"
                 value={password.newPassword}
@@ -96,7 +96,7 @@ export function PasswordSection({ password, onCancel }: PasswordSectionProps) {
                 describedBy={password.newPasswordTooShort ? hintId : undefined}
               />
               <PasswordField
-                label="Confirm New Password"
+                label="Confirm new password"
                 testId="confirmPassword"
                 autoComplete="new-password"
                 value={password.confirmPassword}
@@ -148,7 +148,7 @@ export function PasswordSection({ password, onCancel }: PasswordSectionProps) {
                 className={PRIMARY_BUTTON}
                 disabled={!password.canSave}
               >
-                Save Password
+                Save password
               </Button>
             </div>
           </>

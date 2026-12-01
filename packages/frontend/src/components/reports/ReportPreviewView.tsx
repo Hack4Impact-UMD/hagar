@@ -57,7 +57,7 @@ export function ReportPreviewView({
       className="flex flex-col px-8 pt-10 pb-6 md:px-14 md:h-[calc(100svh-3rem)] md:min-h-0"
     >
       <div className="mb-9 shrink-0">
-        <p className="text-[2.1875rem] font-bold">Report Preview</p>
+        <p className="text-[2.1875rem] font-bold">Report preview</p>
         <p className="text-2xl text-muted-foreground">
           Create, customize, and export reports.
         </p>
@@ -100,7 +100,7 @@ export function ReportPreviewView({
               <ReportPreviewSkeleton />
             </div>
             <p className="absolute inset-0 flex items-center justify-center text-2xl font-bold">
-              No View Selected
+              No view selected
             </p>
           </>
         )}
@@ -153,7 +153,7 @@ export function ReportPreviewView({
           <Button size="sm" className="rounded-[0.375rem]" asChild>
             <Link to="/reports/history">
               <FileTextIcon />
-              View Past Reports
+              View past reports
             </Link>
           </Button>
           <Button
@@ -191,7 +191,7 @@ const previewGridClass =
 function ReportPreviewSkeleton() {
   return (
     <div className="flex w-full flex-col gap-6">
-      <h1 className="text-2xl font-bold">Report Title</h1>
+      <h1 className="text-2xl font-bold">Report title</h1>
       <div className={previewGridClass}>
         <Skeleton className="aspect-square w-full" />
         <Skeleton className="aspect-square w-full" />

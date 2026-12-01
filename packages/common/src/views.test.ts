@@ -1,11 +1,13 @@
 ﻿import { type } from "arktype";
 import { describe, expect, it } from "vitest";
 import {
+  canDeleteView,
   canEditView,
   canSeeView,
   canShareView,
   copyViewInput,
   createViewInput,
+  deleteViewInput,
   getViewInput,
   setViewShareOptionInput,
   updateViewInput,
@@ -93,6 +95,26 @@ describe("canShareView", () => {
   });
 });
 
+describe("canDeleteView", () => {
+  it("lets the author and a Global Admin delete, whatever the share option", () => {
+    for (const option of ["PRIVATE", "ANYONE_VIEW", "ANYONE_EDIT"] as const) {
+      expect(canDeleteView(author, shared(option))).toBe(true);
+      expect(canDeleteView(globalAdmin, shared(option))).toBe(true);
+    }
+  });
+
+  it("keeps everyone else out, even when the view is shared as ANYONE_EDIT", () => {
+    for (const option of ["PRIVATE", "ANYONE_VIEW", "ANYONE_EDIT"] as const) {
+      expect(canDeleteView(someone, shared(option))).toBe(false);
+    }
+  });
+
+  it("lets an author who is a Viewer delete their own view", () => {
+    expect(canDeleteView(authorAsViewer, shared("PRIVATE"))).toBe(true);
+    expect(canDeleteView(aViewer, shared("ANYONE_EDIT"))).toBe(false);
+  });
+});
+
 describe("view procedure inputs", () => {
   it("reject an update that changes nothing", () => {
     expect(updateViewInput({ viewId: "v-1" })).toBeInstanceOf(type.errors);
@@ -102,6 +124,7 @@ describe("view procedure inputs", () => {
     for (const result of [
       getViewInput({ viewId: "v-1", extra: 1 }),
       copyViewInput({ viewId: "v-1", authorUid: "u" }),
+      deleteViewInput({ viewId: "v-1", authorUid: "u" }),
       createViewInput({ name: "x", authorUid: "someone-else" }),
       createViewInput({ name: "x", updatedAt: "2024-05-01T12:30:00.000Z" }),
       createViewInput({ name: "x", charts: [{ ...chart, extra: 1 }] }),

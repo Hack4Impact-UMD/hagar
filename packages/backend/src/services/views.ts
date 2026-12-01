@@ -1,15 +1,18 @@
 import {
   MAX_VIEW_NAME_LENGTH,
+  canDeleteView,
   canEditView,
   canSeeView,
   canShareView,
   nowUtc,
+  reportFolder,
   storedView,
 } from "@repo/common";
 import type {
   ActiveUserProfile,
   CopyViewInput,
   CreateViewInput,
+  DeleteViewInput,
   GetViewInput,
   SetViewShareOptionInput,
   StoredView,
@@ -17,6 +20,7 @@ import type {
   View,
 } from "@repo/common";
 import { TRPCError } from "@trpc/server";
+import { getStorage } from "firebase-admin/storage";
 import type {
   QueryDocumentSnapshot,
   Firestore,
@@ -76,6 +80,19 @@ export function assertCanShareView(
     throw new TRPCError({
       code: "FORBIDDEN",
       message: "Only the author can change who a view is shared with.",
+    });
+  }
+}
+
+/** Throws `FORBIDDEN` unless `actor` may delete `stored`. */
+export function assertCanDeleteView(
+  actor: ActiveUserProfile,
+  stored: StoredView,
+): void {
+  if (!canDeleteView(actor, stored)) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Only the author or a Global Admin can delete a view.",
     });
   }
 }
@@ -234,6 +251,55 @@ export function updateView(
 
     return toView(ref.id, { ...view, ...changes, updatedAt });
   });
+}
+
+// The collection `services/reports.ts` stores reports in. It is written out here
+// because importing it would make the two services import each other.
+const REPORTS_COLLECTION = "reports";
+
+/**
+ * Deletes a view along with every report taken from it: the report records, and
+ * afterwards their PDFs. Only the author or a Global Admin may.
+ *
+ * The records go in the same transaction as the view, so a failure leaves both
+ * or neither. The PDFs can't join a transaction. If removing them fails, the
+ * view and its reports are still gone and the files are only left unreachable,
+ * so the failure is logged instead of failing a delete that already happened.
+ */
+export async function deleteView(
+  db: Firestore,
+  actor: ActiveUserProfile,
+  input: DeleteViewInput,
+): Promise<void> {
+  // A transaction makes the permission check use the view as it is when deleted.
+  await db.runTransaction(async (tx) => {
+    assertValidViewId(input.viewId);
+    const ref = db.collection(COLLECTION).doc(input.viewId);
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists) throw viewNotFound();
+    const stored = parseStoredView.assert(snapshot.data());
+    // Seeing comes first so a private view reads as missing, not forbidden.
+    assertCanSeeView(actor, stored);
+    assertCanDeleteView(actor, stored);
+
+    // Reads must come before writes in a transaction.
+    const reports = await tx.get(
+      db.collection(REPORTS_COLLECTION).where("viewId", "==", input.viewId),
+    );
+    for (const report of reports.docs) tx.delete(report.ref);
+    tx.delete(ref);
+  });
+
+  try {
+    await getStorage()
+      .bucket()
+      .deleteFiles({ prefix: reportFolder(input.viewId) });
+  } catch (error) {
+    console.error(
+      `Couldn't delete the report PDFs of view ${input.viewId}.`,
+      error,
+    );
+  }
 }
 
 /** Changes who a view is shared with. Only its author may. */

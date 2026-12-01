@@ -17,7 +17,7 @@ export function CampaignListError({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-/** `action` is the Add Campaign button, left out for Viewers. */
+/** `action` is the Add campaign button, left out for Viewers. */
 export function CampaignListEmpty({ action }: { action?: ReactNode }) {
   return (
     <StateMessage

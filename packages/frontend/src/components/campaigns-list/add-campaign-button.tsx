@@ -18,7 +18,7 @@ export function AddCampaignButton() {
         className="h-9.5 cursor-pointer gap-2 rounded-md bg-primary px-3.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
       >
         <PlusCircleIcon className="size-5" />
-        Add Campaign
+        Add campaign
       </Button>
       <EditCampaignDialog
         campaign={null}

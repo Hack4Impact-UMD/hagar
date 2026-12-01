@@ -22,7 +22,7 @@ import {
   PICKER_CONTENT_CLASS,
   PICKER_ITEM_CLASS,
   PickerTrigger,
-} from "@frontend/components/home/ViewPicker.tsx";
+} from "@frontend/components/home/PickerMenu.tsx";
 import {
   AddAnalyticCard,
   SortableViewCard,
@@ -34,15 +34,8 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@frontend/components/ui/dropdown-menu.tsx";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@frontend/components/ui/dialog.tsx";
+import { ConfirmDialog } from "@frontend/components/confirm-dialog.tsx";
+import { DeleteViewDialog } from "@frontend/components/home/DeleteViewDialog.tsx";
 import { Separator } from "@frontend/components/ui/separator.tsx";
 import { errorCode, trpc } from "@frontend/lib/trpc.ts";
 
@@ -65,6 +58,7 @@ const SHARE_OPTIONS: { value: ViewShareOption; label: string }[] = [
 type ViewEditorProps = {
   view: View;
   canShare: boolean;
+  canDelete: boolean;
   onExit: () => void;
   onNotice: (message: string) => void;
 };
@@ -72,6 +66,7 @@ type ViewEditorProps = {
 export function ViewEditor({
   view,
   canShare,
+  canDelete,
   onExit,
   onNotice,
 }: ViewEditorProps) {
@@ -91,6 +86,8 @@ export function ViewEditor({
   // or the name field once that button's card is gone.
   const removeButton = useRef<HTMLElement | null>(null);
   const nameField = useRef<HTMLInputElement>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const deleteButton = useRef<HTMLButtonElement>(null);
   const update = useMutation(trpc.views.update.mutationOptions());
   const setShareOption = useMutation(
     trpc.views.setShareOption.mutationOptions(),
@@ -189,22 +186,27 @@ export function ViewEditor({
     // Fills the page's height so the cards scroll between the header and the
     // buttons, which stay in view at the bottom.
     <section data-editing className="flex min-h-0 flex-1 flex-col">
-      {/* The label sits above the page's usual title line, so the name field
-          lines up with the title in view mode (1.3125rem = label height + gap). The
-          first column takes the subtitle's width: the label opts out of sizing it,
-          so the name field grows with the text up to that width. */}
-      <header className="-mt-5.25 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2.75">
+      {/* This header has the same row heights and gap as the page's normal one,
+          so the buttons and the line below stay put when customizing starts.
+          The first row is only as tall as the title (2.1875rem); the name field
+          is taller, so it is centered on that row and overflows it a little at
+          the top and bottom. The first column takes the subtitle's width: the
+          label opts out of sizing it, so the name field grows with the text up
+          to that width. */}
+      <header className="grid grid-cols-[auto_1fr] grid-rows-[2.1875rem_auto] items-center gap-x-4 gap-y-3">
         <label className="flex w-0 min-w-full">
           {/* Sized by the field, so the error lines up with its right edge. */}
-          <span className="flex w-max max-w-full min-w-72.5 flex-col gap-1.25">
-            <span className="flex justify-between gap-4 text-base leading-none">
-              View name
-              {nameProblem && (
-                <span id={nameErrorId} className="text-destructive">
-                  {nameProblem}
-                </span>
-              )}
-            </span>
+          <span className="relative flex w-max max-w-full min-w-72.5 flex-col">
+            {/* Floats above the field, in the page's top padding, so showing it
+                doesn't move anything. */}
+            {nameProblem && (
+              <span
+                id={nameErrorId}
+                className="absolute right-0 bottom-full mb-1 text-base leading-none text-destructive"
+              >
+                {nameProblem}
+              </span>
+            )}
             <span className="flex h-11 w-full items-center gap-2 rounded-lg border border-ring bg-background px-2.5 py-2 has-aria-invalid:border-destructive">
               {/* The hidden copy of the name sets the input's width. */}
               <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] overflow-hidden text-3xl leading-none font-semibold">
@@ -216,6 +218,7 @@ export function ViewEditor({
                 </span>
                 <input
                   ref={nameField}
+                  aria-label="View name"
                   value={draft.name}
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                   // Without this, the input's default width of about 20
@@ -238,9 +241,20 @@ export function ViewEditor({
           </span>
         </label>
         <p className="row-start-2 text-xl leading-none font-medium text-muted-foreground">
-          Drag cards to reorder · Select X button to remove.
+          Drag cards to reorder
         </p>
         <div className="row-start-2 flex items-center gap-2.5 justify-self-end">
+          {canDelete && (
+            <button
+              ref={deleteButton}
+              type="button"
+              onClick={() => setDeleteOpen(true)}
+              disabled={saving}
+              className="px-1 text-sm font-medium text-destructive hover:underline focus-visible:underline disabled:opacity-50"
+            >
+              Delete view
+            </button>
+          )}
           {canShare && (
             <ShareMenu
               value={draft.shareOption}
@@ -248,19 +262,23 @@ export function ViewEditor({
               disabled={saving}
             />
           )}
-          {/* Placeholder until the backend has a views.delete procedure. */}
+          {/* Takes the place of the Customize button, at the same width, so a
+              double click on Customize can't land on anything destructive. */}
           <Button
-            variant="danger"
+            variant="outlinePrimary"
             size="toolbar"
+            onClick={onExit}
             disabled={saving}
-            className="w-29.25"
+            className="w-37"
           >
-            Delete view
+            Cancel
           </Button>
         </div>
       </header>
 
-      <Separator className="mt-8" />
+      {/* The page's normal header is a flex column with a 0.75rem gap, and its
+          line has a 1rem margin on top of that. */}
+      <Separator className="mt-7" />
 
       {saveError && (
         <p role="alert" className="mt-4 text-sm text-destructive">
@@ -325,20 +343,43 @@ export function ViewEditor({
         </Button>
       </div>
 
-      <ConfirmDeleteAnalytic
-        name={removedCard?.chart.name}
+      <ConfirmDialog
+        open={removedCard !== undefined}
+        onOpenChange={(open) => {
+          if (!open) setRemovingId(null);
+        }}
         onCloseAutoFocus={(event) => {
           // The dialog has no trigger element, so it would drop focus on the page.
           event.preventDefault();
           const opener = removeButton.current;
           (opener?.isConnected ? opener : nameField.current)?.focus();
         }}
-        onOpenChange={(open) => {
-          if (!open) setRemovingId(null);
-        }}
+        title="Remove analytic?"
+        description={
+          <>
+            <span className="font-semibold">{removedCard?.chart.name}</span>{" "}
+            will be taken out of this view when you save your changes.
+          </>
+        }
+        confirmLabel="Remove analytic"
+        destructive
         onConfirm={() => {
           if (removedCard) setDraft(removeCard(draft, removedCard.id));
           setRemovingId(null);
+        }}
+      />
+
+      <DeleteViewDialog
+        view={view}
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          deleteButton.current?.focus();
+        }}
+        onDeleted={() => {
+          onNotice(`Deleted ${view.name}.`);
+          onExit();
         }}
       />
 
@@ -357,47 +398,6 @@ export function ViewEditor({
         }
       />
     </section>
-  );
-}
-
-/** Asks before an analytic is taken out of the view. Open while it has a name. */
-function ConfirmDeleteAnalytic({
-  name,
-  onOpenChange,
-  onCloseAutoFocus,
-  onConfirm,
-}: {
-  name: string | undefined;
-  onOpenChange: (open: boolean) => void;
-  onCloseAutoFocus: (event: Event) => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <Dialog open={name !== undefined} onOpenChange={onOpenChange}>
-      <DialogContent
-        onCloseAutoFocus={onCloseAutoFocus}
-        className="gap-4 sm:max-w-lg"
-      >
-        <DialogHeader>
-          <DialogTitle>Delete Analytic?</DialogTitle>
-          <DialogDescription>
-            This permanently removes{" "}
-            <strong className="text-foreground">{name}</strong>. This action
-            cannot be undone.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button type="button" variant="outlinePrimary" size="toolbar">
-              Cancel
-            </Button>
-          </DialogClose>
-          <Button variant="danger" size="toolbar" onClick={onConfirm}>
-            Delete Analytic
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 

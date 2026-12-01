@@ -42,7 +42,7 @@ const NAV_ITEMS = [
     admin: false,
   },
   {
-    title: "User Management",
+    title: "User management",
     to: "/user-management",
     icon: UsersThreeIcon,
     admin: true,

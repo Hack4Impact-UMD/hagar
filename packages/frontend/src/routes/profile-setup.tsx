@@ -89,7 +89,7 @@ function ProfileSetup() {
       <header className="px-7 pt-9">
         <img
           src="/logo-full.svg"
-          alt="Hagar Logo"
+          alt="Hagar logo"
           className="h-17 w-38.25 object-contain"
         />
       </header>

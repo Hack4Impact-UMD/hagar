@@ -75,7 +75,7 @@ export function CampaignWebTraffic({
       <header className="flex flex-wrap items-center gap-2 border-b px-6 py-4">
         <div className="grid flex-1 gap-1">
           <h3 className="text-2xl leading-none font-bold">
-            Campaign Web Traffic
+            Campaign web traffic
           </h3>
           <p className="text-muted-foreground text-sm">
             Web Traffic Driven by This Campaign

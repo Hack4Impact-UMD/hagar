@@ -309,7 +309,7 @@ function EditCampaignBody({
         >
           <DialogHeader className="gap-6 px-8 pt-8">
             <DialogTitle className="text-2xl leading-normal font-medium text-black">
-              {campaign ? "Edit Campaign" : "Add Campaign"}
+              {campaign ? "Edit campaign" : "Add campaign"}
             </DialogTitle>
             <TabsPrimitive.List className="-mx-8 flex gap-7 border-b border-[#E5E5E5] px-8">
               <TabsPrimitive.Trigger value="details" className={TAB_TRIGGER}>
@@ -409,7 +409,7 @@ function EditCampaignBody({
                 className="min-w-36 rounded-sm bg-primary text-sm text-primary-foreground hover:bg-primary/90"
               >
                 {pending ? <CircleNotchIcon className="animate-spin" /> : null}
-                {campaign ? "Save" : "Add Campaign"}
+                {campaign ? "Save" : "Add campaign"}
               </Button>
             </div>
           </DialogFooter>
