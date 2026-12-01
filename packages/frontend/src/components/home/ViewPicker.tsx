@@ -199,7 +199,7 @@ function Author({ uid }: { uid: string }) {
  */
 export function SlidingText({ children }: { children: string }) {
   return (
-    <span className="block min-w-0 flex-1 [container-type:inline-size] overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,black_calc(100%-1rem),transparent)] group-hover/slide:[mask-image:none] group-focus-visible/slide:[mask-image:none] group-data-[highlighted]/slide:[mask-image:none]">
+    <span className="-my-1 block min-w-0 flex-1 py-1 [container-type:inline-size] overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,black_calc(100%-1rem),transparent)] group-hover/slide:[mask-image:none] group-focus-visible/slide:[mask-image:none] group-data-[highlighted]/slide:[mask-image:none]">
       <span className="inline-block transition-transform duration-1600 ease-in-out group-hover/slide:[translate:min(0px,calc(100cqw_-_100%))] group-focus-visible/slide:[translate:min(0px,calc(100cqw_-_100%))] group-data-[highlighted]/slide:[translate:min(0px,calc(100cqw_-_100%))]">
         {children}
       </span>
