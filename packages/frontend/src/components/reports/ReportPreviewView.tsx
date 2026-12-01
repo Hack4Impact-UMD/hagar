@@ -1,5 +1,5 @@
 import type { View } from "@repo/common";
-import { DownloadSimpleIcon, FileTextIcon } from "@phosphor-icons/react";
+import { FilePlusIcon, FileTextIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { Button } from "@frontend/components/ui/button.tsx";
@@ -23,13 +23,11 @@ export type ReportPreviewViewProps = {
   status: ReportPreviewStatus;
   errorMessage: string | null;
   listError: string | null;
-  canEdit: boolean;
   generatePending: boolean;
   generateError: string | null;
-  downloadUrl: string | null;
   onSelectView: (viewId: string) => void;
   onRetry: () => void;
-  onExport: () => void;
+  onGenerate: () => void;
 };
 
 export function ReportPreviewView({
@@ -40,15 +38,13 @@ export function ReportPreviewView({
   status,
   errorMessage,
   listError,
-  canEdit,
   generatePending,
   generateError,
-  downloadUrl,
   onSelectView,
   onRetry,
-  onExport,
+  onGenerate,
 }: ReportPreviewViewProps) {
-  const exportDisabled =
+  const generateDisabled =
     generatePending || status !== "ready" || !view || view.charts.length === 0;
 
   return (
@@ -139,40 +135,23 @@ export function ReportPreviewView({
 
       <footer className="mt-6 flex shrink-0 flex-col items-end gap-2">
         <div className="flex flex-wrap items-center justify-end gap-5">
-          {canEdit && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="rounded-[0.375rem]"
-              disabled
-            >
-              Edit
-            </Button>
-          )}
-          <Button size="sm" className="rounded-[0.375rem]" asChild>
-            <Link to="/reports/history">
-              <FileTextIcon />
-              View past reports
-            </Link>
-          </Button>
+          <Link
+            to="/reports/history"
+            className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline"
+          >
+            <FileTextIcon aria-hidden className="size-4" />
+            View past reports
+          </Link>
           <Button
             type="button"
             size="sm"
             className="rounded-[0.375rem]"
-            disabled={exportDisabled}
-            onClick={onExport}
+            disabled={generateDisabled}
+            onClick={onGenerate}
           >
-            <DownloadSimpleIcon />
-            {generatePending ? "Exporting…" : "Export as PDF"}
+            <FilePlusIcon />
+            {generatePending ? "Generating…" : "Generate Report"}
           </Button>
-          {downloadUrl && (
-            <Button size="sm" className="rounded-[0.375rem]" asChild>
-              <a href={downloadUrl} target="_blank" rel="noreferrer">
-                Open PDF
-              </a>
-            </Button>
-          )}
         </div>
         {generateError && (
           <p role="alert" className="text-destructive">

@@ -35,20 +35,18 @@ function ReportPreviewEmpty() {
           ? failureMessage(listQuery.error)
           : null
       }
-      canEdit={false}
       generatePending={false}
       generateError={null}
-      downloadUrl={null}
       onSelectView={(viewId) => {
         void navigate({ to: "/reports/preview/$viewId", params: { viewId } });
       }}
       onRetry={() => {
         void listQuery.refetch();
       }}
-      onExport={noop}
+      onGenerate={noop}
     />
   );
 }
 
-// Nothing is selected, so the export button is always disabled.
+// Nothing is selected, so the generate button is always disabled.
 function noop() {}

@@ -1,14 +1,11 @@
-import { canEditView } from "@repo/common";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { ReportGeneratedDialog } from "@frontend/components/reports/ReportGeneratedDialog.tsx";
+import type { GeneratedReport } from "@frontend/components/reports/ReportGeneratedDialog.tsx";
 import { ReportPreviewView } from "@frontend/components/reports/ReportPreviewView.tsx";
 import type { ReportPreviewStatus } from "@frontend/components/reports/ReportPreviewView.tsx";
-import {
-  buildReportPdf,
-  reportDownloadUrl,
-  uploadReportPdf,
-} from "@frontend/lib/reports.ts";
+import { buildReportPdf, uploadReportPdf } from "@frontend/lib/reports.ts";
 import { pageTitle } from "@frontend/lib/pageTitle.ts";
 import {
   failureMessage,
@@ -16,9 +13,6 @@ import {
   viewListStatus,
 } from "@frontend/lib/reportPreviewErrors.ts";
 import { queryClient, trpc } from "@frontend/lib/trpc.ts";
-
-const DOWNLOAD_LINK_FAILED =
-  "The report was saved, but the download link could not be created.";
 
 /**
  * Previews what a report of one view will look like, and generates it. The view
@@ -34,21 +28,19 @@ function ReportPreview() {
   const navigate = useNavigate();
   const viewQuery = useQuery(trpc.views.get.queryOptions({ viewId }));
   const listQuery = useQuery(trpc.views.list.queryOptions());
-  const meQuery = useQuery(trpc.me.queryOptions());
   const createReport = useMutation(trpc.reports.create.mutationOptions());
   // The button disables on the next render, which is too late for a double click.
-  const exportInFlight = useRef(false);
-  // Bumped when the view changes so a finished export cannot paint the previous view's link.
-  const exportGeneration = useRef(0);
+  const generateInFlight = useRef(false);
+  // Bumped when the view changes so a report finishing late can't open the
+  // dialog over a different view.
+  const generation = useRef(0);
   const seenViewId = useRef(viewId);
-  // Set after reports.create returns. A failed download link retries this file.
-  // A successful link clears it, so the next click records a new report.
-  const savedPath = useRef<string | null>(null);
-  // Which view the in-flight or finished export belongs to.
-  const [exportViewId, setExportViewId] = useState<string | null>(null);
+  // Kept after the dialog closes so its content doesn't vanish mid-animation.
+  const [generated, setGenerated] = useState<GeneratedReport | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
 
   const generate = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (): Promise<GeneratedReport> => {
       const view = await queryClient.fetchQuery({
         ...trpc.views.get.queryOptions({ viewId }),
         staleTime: 0,
@@ -70,120 +62,84 @@ function ReportPreview() {
         viewId: view.viewId,
         reportId,
       });
-      return report.path;
+      return {
+        path: report.path,
+        takenAt: report.takenAt,
+        viewName: view.name,
+      };
     },
   });
 
-  const link = useMutation({
-    mutationFn: (path: string) => reportDownloadUrl(path),
-  });
-
   const { reset: resetGenerate } = generate;
-  const { reset: resetLink } = link;
   useEffect(() => {
     if (seenViewId.current === viewId) return;
     seenViewId.current = viewId;
-    exportGeneration.current += 1;
-    exportInFlight.current = false;
-    savedPath.current = null;
-    setExportViewId(null);
+    generation.current += 1;
+    generateInFlight.current = false;
+    setDialogOpen(false);
     resetGenerate();
-    resetLink();
-  }, [viewId, resetGenerate, resetLink]);
+  }, [viewId, resetGenerate]);
 
   const status = previewStatus(viewQuery.isPending, viewQuery.error);
   const view = viewQuery.data ?? null;
-  const profile = meQuery.data;
-  const exportForThisView = exportViewId === viewId;
 
-  const openDownload = (path: string, generation: number) => {
-    link.mutate(path, {
-      onSuccess: () => {
-        if (exportGeneration.current !== generation) return;
-        savedPath.current = null;
+  const generateReport = () => {
+    if (generateInFlight.current) return;
+    const current = generation.current;
+    generateInFlight.current = true;
+    generate.mutate(undefined, {
+      onSuccess: (report) => {
+        if (generation.current !== current) return;
+        setGenerated(report);
+        setDialogOpen(true);
       },
       onSettled: () => {
-        if (exportGeneration.current === generation) {
-          exportInFlight.current = false;
-        }
-      },
-    });
-  };
-
-  const exportReport = () => {
-    if (exportInFlight.current) return;
-    const generation = exportGeneration.current;
-    const path = savedPath.current;
-    exportInFlight.current = true;
-    setExportViewId(viewId);
-    if (path) {
-      openDownload(path, generation);
-      return;
-    }
-    generate.mutate(undefined, {
-      onSuccess: (nextPath) => {
-        if (exportGeneration.current !== generation) return;
-        savedPath.current = nextPath;
-        openDownload(nextPath, generation);
-      },
-      onError: () => {
-        if (exportGeneration.current === generation) {
-          exportInFlight.current = false;
+        if (generation.current === current) {
+          generateInFlight.current = false;
         }
       },
     });
   };
 
   return (
-    <ReportPreviewView
-      views={listQuery.data ?? []}
-      currentViewId={viewId}
-      listStatus={viewListStatus(listQuery.isPending, listQuery.isError)}
-      view={view}
-      status={status}
-      errorMessage={status === "error" ? failureMessage(viewQuery.error) : null}
-      listError={
-        status === "ready" &&
-        listQuery.isError &&
-        trpcCode(listQuery.error) !== "NOT_IMPLEMENTED"
-          ? failureMessage(listQuery.error)
-          : null
-      }
-      canEdit={Boolean(profile && view && canEditView(profile, view))}
-      generatePending={
-        exportForThisView && (generate.isPending || link.isPending)
-      }
-      generateError={exportFailureMessage(
-        exportForThisView,
-        link.isError,
-        generate.error,
-      )}
-      downloadUrl={
-        exportForThisView && link.isSuccess ? (link.data ?? null) : null
-      }
-      onSelectView={(nextViewId) => {
-        void navigate({
-          to: "/reports/preview/$viewId",
-          params: { viewId: nextViewId },
-        });
-      }}
-      onRetry={() => {
-        void viewQuery.refetch();
-        void listQuery.refetch();
-      }}
-      onExport={exportReport}
-    />
+    <>
+      <ReportPreviewView
+        views={listQuery.data ?? []}
+        currentViewId={viewId}
+        listStatus={viewListStatus(listQuery.isPending, listQuery.isError)}
+        view={view}
+        status={status}
+        errorMessage={
+          status === "error" ? failureMessage(viewQuery.error) : null
+        }
+        listError={
+          status === "ready" &&
+          listQuery.isError &&
+          trpcCode(listQuery.error) !== "NOT_IMPLEMENTED"
+            ? failureMessage(listQuery.error)
+            : null
+        }
+        generatePending={generate.isPending}
+        generateError={generate.isError ? failureMessage(generate.error) : null}
+        onSelectView={(nextViewId) => {
+          void navigate({
+            to: "/reports/preview/$viewId",
+            params: { viewId: nextViewId },
+          });
+        }}
+        onRetry={() => {
+          void viewQuery.refetch();
+          void listQuery.refetch();
+        }}
+        onGenerate={generateReport}
+      />
+      <ReportGeneratedDialog
+        report={generated}
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+      />
+    </>
   );
-}
-
-function exportFailureMessage(
-  forThisView: boolean,
-  linkFailed: boolean,
-  error: unknown,
-): string | null {
-  if (forThisView && linkFailed) return DOWNLOAD_LINK_FAILED;
-  if (forThisView && error) return failureMessage(error);
-  return null;
 }
 
 function previewStatus(pending: boolean, error: unknown): ReportPreviewStatus {
