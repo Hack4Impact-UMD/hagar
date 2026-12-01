@@ -415,7 +415,13 @@ function ShareMenu({
   const label = SHARE_OPTIONS.find((o) => o.value === value)?.label;
   return (
     <DropdownMenu>
-      <PickerTrigger disabled={disabled} aria-label="Who can see this view">
+      {/* The same width as Generate report, whose place it takes, and wide
+          enough for "Anyone can view". */}
+      <PickerTrigger
+        disabled={disabled}
+        aria-label="Who can see this view"
+        className="w-40"
+      >
         {label}
       </PickerTrigger>
       <DropdownMenuContent className={PICKER_CONTENT_CLASS}>
