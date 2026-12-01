@@ -15,6 +15,7 @@ const now = new Date(2026, 10, 17, 12);
 function rangeForm(start: DateControl, end: DateControl): ChartForm {
   return {
     title: "Donors",
+    color: "#2563eb",
     chartId: "EMAIL_LIST_SIZE_OVER_TIME",
     values: { emailListId: "donors", start, end },
   };
@@ -43,6 +44,12 @@ describe("saving and reopening a chart", () => {
     ]),
     ["Custom", fixed(1), fixed(20), CUSTOM],
     ["Custom ending now", fixed(1), NOW, CUSTOM],
+    [
+      "Custom with relative start and end",
+      { mode: "RELATIVE", ago: { amount: 2, unit: "MONTH" } },
+      { mode: "RELATIVE", ago: { amount: 1, unit: "MONTH" } },
+      CUSTOM,
+    ],
   ];
 
   it.each(cases)("gives back the same chart for %s", (_, start, end, range) => {
