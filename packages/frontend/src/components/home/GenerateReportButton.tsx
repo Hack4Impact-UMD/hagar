@@ -65,6 +65,8 @@ export function GenerateReportButton({ view }: { view: View }) {
         size="toolbar"
         disabled={view.charts.length === 0}
         onClick={start}
+        // The same width as the editor's share menu, which takes its place.
+        className="w-40"
       >
         <FilePlusIcon />
         Generate report

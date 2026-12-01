@@ -5,7 +5,11 @@ import {
   chartWidth,
 } from "@repo/common";
 import type { View } from "@repo/common";
-import { CaretDownIcon, PencilSimpleIcon } from "@phosphor-icons/react";
+import {
+  CaretDownIcon,
+  PencilSimpleIcon,
+  TrashIcon,
+} from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -257,12 +261,14 @@ function DeleteViewButton({
     <>
       <Button
         ref={button}
-        variant="danger"
-        size="toolbar"
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Delete view"
+        title="Delete view"
         onClick={() => setOpen(true)}
-        className="w-29.25"
+        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
       >
-        Delete view
+        <TrashIcon className="size-5" />
       </Button>
       <DeleteViewDialog
         view={view}
