@@ -50,8 +50,6 @@ export function LinkedContentTab({
   linked: LinkedItem[];
   onChange: (next: LinkedItem[]) => void;
 }) {
-  // Same input as the campaign list page, so it's served from the same cache
-  // entry when it's fresh.
   const now = useMemo(() => nowUtc(), []);
   const emails = useQuery(trpc.emails.campaigns.queryOptions({ sentTo: now }));
   const [query, setQuery] = useState("");

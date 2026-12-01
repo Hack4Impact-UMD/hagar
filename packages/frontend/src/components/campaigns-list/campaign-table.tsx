@@ -41,7 +41,7 @@ function CampaignTableRow({
   row: CampaignRow;
   canEdit: boolean;
 }) {
-  const { campaign, range, status, channels } = row;
+  const { campaign, status, channels } = row;
   return (
     <TableRow
       data-testid={`campaign-row-${campaign.campaignId}`}
@@ -60,7 +60,7 @@ function CampaignTableRow({
       <TableCell
         className={`${CELL_PADDING} truncate text-[0.9375rem] text-[#6B6B6B]`}
       >
-        {range ? formatDateRange(range) : null}
+        {formatDateRange(campaign, "UTC")}
       </TableCell>
       <TableCell
         className={`${CELL_PADDING} truncate text-[0.9375rem] text-[#6B6B6B]`}
