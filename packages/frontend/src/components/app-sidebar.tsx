@@ -25,7 +25,7 @@ import {
 import { Sidebar, SidebarContent } from "@frontend/components/ui/sidebar.tsx";
 
 const NAV_ITEMS = [
-  { title: "Dashboards", to: "/", icon: HouseIcon, admin: false },
+  { title: "Home", to: "/", icon: HouseIcon, admin: false },
   { title: "Calendar", to: "/calendar", icon: CalendarBlankIcon, admin: false },
   {
     title: "Campaigns",
