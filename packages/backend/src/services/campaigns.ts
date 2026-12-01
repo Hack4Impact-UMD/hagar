@@ -158,7 +158,7 @@ export function setCampaignNotes(
 
 const DETAIL_FIELDS = [
   "name",
-  "notes",
+  "region",
   "color",
   "startDate",
   "endDate",
@@ -166,8 +166,11 @@ const DETAIL_FIELDS = [
 ] as const;
 
 /**
- * Replaces a campaign's details and bumps `updatedAt`, or changes nothing if
- * they already match. Its region and links are left alone.
+ * Sets the details in `input` and bumps `updatedAt`, or changes nothing if
+ * they already match. Details left out of `input` keep their current values
+ * and are not written, and the links and notes are left alone. Throws
+ * `BAD_REQUEST` if the result would end before it starts, which `input` alone
+ * can't show when it holds only one of the two dates.
  */
 export function updateCampaign(
   db: Firestore,
@@ -175,8 +178,23 @@ export function updateCampaign(
   input: UpdateCampaignInput,
 ): Promise<Campaign> {
   const { campaignId, ...details } = input;
-  return editCampaign(db, campaignId, DETAIL_FIELDS, (current) => {
-    const next = { ...current, ...details };
+  const sent = DETAIL_FIELDS.filter((field) => details[field] !== undefined);
+  return editCampaign(db, campaignId, sent, (current) => {
+    const next: StoredCampaign = {
+      ...current,
+      name: details.name ?? current.name,
+      region: details.region ?? current.region,
+      color: details.color ?? current.color,
+      startDate: details.startDate ?? current.startDate,
+      endDate: details.endDate ?? current.endDate,
+      utmCodes: details.utmCodes ?? current.utmCodes,
+    };
+    if (next.endDate < next.startDate) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "A campaign can't end before it starts.",
+      });
+    }
     // Every detail is a string or a list of strings, so JSON compares them exactly.
     const unchanged = DETAIL_FIELDS.every(
       (field) => JSON.stringify(current[field]) === JSON.stringify(next[field]),

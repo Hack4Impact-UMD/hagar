@@ -8,7 +8,7 @@ import {
   CampaignListError,
   CampaignListNoMatches,
 } from "@frontend/components/campaigns-list/campaign-list-states.tsx";
-import { AddCampaignButton } from "@frontend/components/campaigns-list/add-campaign-dialog.tsx";
+import { AddCampaignButton } from "@frontend/components/campaigns-list/add-campaign-button.tsx";
 import type { UpdateSearch } from "@frontend/components/campaigns-list/campaign-filters.tsx";
 import {
   CampaignFilterBar,

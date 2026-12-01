@@ -243,14 +243,14 @@ describe("getCampaign", () => {
 });
 
 describe("updateCampaign", () => {
-  const details: Omit<UpdateCampaignInput, "campaignId"> = {
-    name: "Spring launch, extended",
-    notes: "Now runs into June",
-    color: "Purple",
-    startDate: "2024-03-15T00:00:00.000Z",
-    endDate: "2024-06-30T00:00:00.000Z",
-    utmCodes: ["spring_launch", "spring_june"],
-  };
+  const details: Required<Omit<UpdateCampaignInput, "campaignId" | "region">> =
+    {
+      name: "Spring launch, extended",
+      color: "Purple",
+      startDate: "2024-03-15T00:00:00.000Z",
+      endDate: "2024-06-30T00:00:00.000Z",
+      utmCodes: ["spring_launch", "spring_june"],
+    };
 
   it("replaces the details and stamps the update time", async () => {
     freezeTime();
@@ -266,7 +266,7 @@ describe("updateCampaign", () => {
     expect(doc("campaigns", "middle")).toEqual(expected);
   });
 
-  it("leaves the region and links alone", async () => {
+  it("leaves the notes, region and links alone when it isn't sent them", async () => {
     freezeTime();
     const { db, doc } = seeded();
 
@@ -279,6 +279,52 @@ describe("updateCampaign", () => {
     });
   });
 
+  it("can move a campaign to another region", async () => {
+    freezeTime();
+    const { db, doc } = seeded();
+
+    await updateCampaign(db, admin, { campaignId: "middle", region: "Canada" });
+
+    expect(doc("campaigns", "middle")).toEqual({
+      ...CAMPAIGNS.middle,
+      region: "Canada",
+      updatedAt: NOW,
+    });
+  });
+
+  it("changes only the details it is sent", async () => {
+    freezeTime();
+    const { db, doc } = seeded();
+
+    const updated = await updateCampaign(db, admin, {
+      campaignId: "middle",
+      color: "Pink",
+    });
+
+    const expected = { ...CAMPAIGNS.middle, color: "Pink", updatedAt: NOW };
+    expect(updated).toEqual({ campaignId: "middle", ...expected });
+    expect(doc("campaigns", "middle")).toEqual(expected);
+  });
+
+  it("checks a lone date against the stored one", async () => {
+    const { db, doc } = seeded();
+
+    // `middle` starts 2024-03-01 and ends 2024-05-31.
+    await expect(
+      updateCampaign(db, admin, {
+        campaignId: "middle",
+        endDate: "2024-02-29T00:00:00.000Z",
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      updateCampaign(db, admin, {
+        campaignId: "middle",
+        startDate: "2024-06-01T00:00:00.000Z",
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(doc("campaigns", "middle")).toEqual(CAMPAIGNS.middle);
+  });
+
   it("changes nothing when the details are the same", async () => {
     freezeTime();
     const { db, doc } = seeded();
@@ -287,7 +333,7 @@ describe("updateCampaign", () => {
     const updated = await updateCampaign(db, admin, {
       campaignId: "middle",
       name: "Spring launch",
-      notes: "Targets returning donors",
+      region: "US",
       color: "Blue",
       startDate: "2024-03-01T00:00:00.000Z",
       endDate: "2024-05-31T00:00:00.000Z",

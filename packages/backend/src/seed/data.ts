@@ -375,6 +375,11 @@ type EmailSpec = {
   region: UserRegion;
   /** Days before now the email went out. Mailchimp only; Virtuous reports no send time. */
   sentDaysAgo: number;
+  /**
+   * Codes shared with a campaign's own `utmCodes` are what lets the campaign
+   * find the email. `nz-impact` has none, as some real emails won't.
+   */
+  utmCodes: string[];
 };
 
 const EMAIL_SPECS: EmailSpec[] = [
@@ -383,55 +388,86 @@ const EMAIL_SPECS: EmailSpec[] = [
     name: "March Newsletter",
     region: "Australia",
     sentDaysAgo: 50,
+    utmCodes: ["au_newsletter"],
   },
   {
     slug: "au-winter",
     name: "Winter Appeal",
     region: "Australia",
     sentDaysAgo: 28,
+    utmCodes: ["au_winter_email", "au_winter_social"],
   },
   {
     slug: "au-thanks",
     name: "Volunteer Thank You",
     region: "Australia",
     sentDaysAgo: 9,
+    utmCodes: ["au_winter_email"],
   },
   {
     slug: "nz-kia-ora",
     name: "Kia Ora Newsletter",
     region: "New Zealand",
     sentDaysAgo: 45,
+    utmCodes: ["nz_matariki"],
   },
   {
     slug: "nz-matariki",
     name: "Matariki Giving Drive",
     region: "New Zealand",
     sentDaysAgo: 21,
+    utmCodes: ["nz_matariki", "nz_matariki_fb"],
   },
   {
     slug: "nz-impact",
     name: "Impact Report Announcement",
     region: "New Zealand",
     sentDaysAgo: 3,
+    utmCodes: [],
   },
   {
     slug: "us-year-end",
     name: "Year-End Giving Appeal",
     region: "US",
     sentDaysAgo: 0,
+    utmCodes: ["yeg26_email", "yeg26_social"],
   },
-  { slug: "us-gala", name: "Gala Invitation", region: "US", sentDaysAgo: 0 },
+  {
+    slug: "us-gala",
+    name: "Gala Invitation",
+    region: "US",
+    sentDaysAgo: 0,
+    utmCodes: ["yeg26_email", "gala26"],
+  },
   {
     slug: "ca-canada-day",
     name: "Canada Day Fundraiser",
     region: "Canada",
     sentDaysAgo: 0,
+    utmCodes: ["cad_summer", "canada_day"],
   },
   {
     slug: "ca-welcome",
     name: "Monthly Donor Welcome",
     region: "Canada",
     sentDaysAgo: 0,
+    utmCodes: ["cad_summer"],
+  },
+  // Linked to no campaign, but sharing `gt27` with Giving Tuesday 2027, which
+  // has no emails yet. For trying out adding emails by UTM code.
+  {
+    slug: "us-giving-tuesday",
+    name: "Giving Tuesday Kickoff",
+    region: "US",
+    sentDaysAgo: 0,
+    utmCodes: ["gt27"],
+  },
+  {
+    slug: "ca-giving-tuesday",
+    name: "Giving Tuesday Countdown",
+    region: "Canada",
+    sentDaysAgo: 0,
+    utmCodes: ["gt27", "gt27_ca"],
   },
 ];
 
@@ -469,6 +505,7 @@ function buildEmailCampaigns(
           listIDs: [],
           name: spec.name,
           contentPath,
+          utmCodes: spec.utmCodes,
           lastFetchedAt: now.toISOString(),
           notes: "",
           snapshots: [],
@@ -488,6 +525,7 @@ function buildEmailCampaigns(
         listIDs: [mailchimpListIds[index % mailchimpListIds.length]],
         name: spec.name,
         contentPath,
+        utmCodes: spec.utmCodes,
         sentAt: daysAgo(now, spec.sentDaysAgo),
         sent,
         lastFetchedAt: snapshots.at(-1)?.fetchedAt,

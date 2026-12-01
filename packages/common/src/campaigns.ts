@@ -4,6 +4,7 @@ import { utcDateString } from "@common/dates.ts";
 import type { EmailCampaignSummary } from "@common/emails.ts";
 import { firestoreDocId } from "@common/ids.ts";
 import { userRegion } from "@common/user.ts";
+import { utmCode } from "@common/utm.ts";
 
 /**
  * Something a campaign is tied to. Add a variant per kind of linked item, each
@@ -29,7 +30,6 @@ const campaignName = type(`1 <= string <= ${MAX_CAMPAIGN_NAME_LENGTH}`).narrow(
 /** The most characters a campaign's notes may hold, in UTF-16 code units. */
 export const MAX_CAMPAIGN_NOTES_LENGTH = 10_000;
 const campaignNotes = type("string").atMostLength(MAX_CAMPAIGN_NOTES_LENGTH);
-const utmCode = type("1 <= string <= 500");
 
 export const campaignColors = [
   "Blue",
@@ -172,13 +172,29 @@ export const createCampaignInput = storedCampaign
   .onUndeclaredKey("reject");
 export type CreateCampaignInput = typeof createCampaignInput.infer;
 
-// Region is set when a campaign is created and can't be changed. Links change
-// through `addLinkedItem` and `removeLinkedItem`.
-export const updateCampaignInput = storedCampaign
-  .pick("name", "notes", "color", "startDate", "endDate")
-  .and({ campaignId, utmCodes: uniqueUtmCodes })
-  .and(datesInOrder)
-  .onUndeclaredKey("reject");
+// Links change through `addLinkedItem` and `removeLinkedItem`, and notes
+// through `setCampaignNotes`.
+//
+// Only the fields being changed are sent, so a field the caller never touched
+// can't overwrite another editor's change. When just one date is sent, the
+// service checks it against the stored other one.
+export const updateCampaignInput = type({
+  campaignId,
+  "name?": campaignName,
+  "region?": userRegion,
+  "color?": campaignColor,
+  "startDate?": campaignDay,
+  "endDate?": campaignDay,
+  "utmCodes?": uniqueUtmCodes,
+})
+  .onUndeclaredKey("reject")
+  .narrow(
+    (input, ctx) =>
+      input.startDate === undefined ||
+      input.endDate === undefined ||
+      input.endDate >= input.startDate ||
+      ctx.mustBe("a campaign that ends on or after the day it starts"),
+  );
 export type UpdateCampaignInput = typeof updateCampaignInput.infer;
 
 export type CampaignDateRange = {

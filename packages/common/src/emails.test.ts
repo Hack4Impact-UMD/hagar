@@ -13,6 +13,7 @@ const stored = {
   listIDs: ["list-1"],
   name: "Spring launch",
   contentPath: "email-content/campaign.html",
+  utmCodes: ["spring_launch"],
   sentAt: "2024-04-30T09:00:00.000Z",
   sent: 1200,
   lastFetchedAt: fetchedAt,

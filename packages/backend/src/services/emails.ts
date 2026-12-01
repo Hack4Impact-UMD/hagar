@@ -16,6 +16,7 @@ const parseCampaignSummary = StoredEmailCampaignRecord.pick(
   "region",
   "platform",
   "sentAt",
+  "utmCodes",
 ).onUndeclaredKey("delete");
 
 const parseListSummary = EmailList.pick("name", "platform").onUndeclaredKey(

@@ -7,6 +7,7 @@ import {
   filterLinkedContent,
   hasLinkedItemChanges,
   linkedItemChanges,
+  linksForUtmCodes,
   searchUnlinked,
 } from "@frontend/lib/campaign-linked-content.ts";
 
@@ -20,6 +21,7 @@ function email(
     name,
     region: "US",
     platform: "MailChimp",
+    utmCodes: [],
     sentAt: "2026-10-02T00:00:00.000Z",
     ...changes,
   };
@@ -46,23 +48,57 @@ describe("describeLinkedItems", () => {
   });
 });
 
+describe("linksForUtmCodes", () => {
+  const tagged = [
+    email("e1", "One", { utmCodes: ["spring", "social"] }),
+    email("e2", "Two", { utmCodes: ["Spring"] }),
+    email("e3", "Three", { utmCodes: ["gala"] }),
+  ];
+  const untagged = email("e4", "Four");
+
+  it("finds every email with any of the codes", () => {
+    expect(linksForUtmCodes(tagged, ["social", "gala"])).toEqual([
+      link("e1"),
+      link("e3"),
+    ]);
+  });
+
+  it("matches codes exactly, so case matters", () => {
+    expect(linksForUtmCodes(tagged, ["spring"])).toEqual([link("e1")]);
+  });
+
+  it("finds nothing for no codes, or for emails with none", () => {
+    expect(linksForUtmCodes(tagged, [])).toEqual([]);
+    expect(linksForUtmCodes([untagged], ["spring"])).toEqual([]);
+  });
+});
+
+const ANYTHING = { region: "ALL", channel: "ALL" } as const;
+
 describe("searchUnlinked", () => {
   it("matches names ignoring case and outer spaces, newest first", () => {
-    const results = searchUnlinked(EMAILS, [], "  GIVING ");
+    const results = searchUnlinked(EMAILS, [], "  GIVING ", ANYTHING);
     expect(results.map((entry) => entry.item.id)).toEqual(["e2", "e1"]);
   });
 
   it("leaves out emails already linked", () => {
-    const results = searchUnlinked(EMAILS, [link("e2")], "giving");
+    const results = searchUnlinked(EMAILS, [link("e2")], "giving", ANYTHING);
     expect(results.map((entry) => entry.item.id)).toEqual(["e1"]);
   });
 
   it("returns nothing for a blank query", () => {
-    expect(searchUnlinked(EMAILS, [], "   ")).toEqual([]);
+    expect(searchUnlinked(EMAILS, [], "   ", ANYTHING)).toEqual([]);
   });
 
   it("stops at the limit", () => {
-    expect(searchUnlinked(EMAILS, [], "e", 1)).toHaveLength(1);
+    expect(searchUnlinked(EMAILS, [], "e", ANYTHING, 1)).toHaveLength(1);
+  });
+
+  it("offers only emails that pass the filters, before the limit applies", () => {
+    const canada = { region: "Canada", channel: "ALL" } as const;
+    expect(
+      searchUnlinked(EMAILS, [], "e", canada, 1).map((entry) => entry.item.id),
+    ).toEqual(["e3"]);
   });
 });
 

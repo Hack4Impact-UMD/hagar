@@ -146,7 +146,6 @@ const newCampaign = {
 const campaignUpdate: UpdateCampaignInput = {
   campaignId,
   name: "Spring launch",
-  notes: "",
   color: "Blue",
   startDate: "2026-10-01T00:00:00.000Z",
   endDate: "2026-12-31T00:00:00.000Z",
@@ -310,11 +309,11 @@ describe("appRouter", () => {
     await expect(
       admin.reports.list({ viewId, extra: 1 } as { viewId: string }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    // Region is fixed once a campaign exists.
+    // Links and notes have their own procedures.
     await expect(
       admin.campaigns.update({
         ...campaignUpdate,
-        region: "US",
+        linkedItems: [],
       } as typeof campaignUpdate),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });

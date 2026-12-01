@@ -8,6 +8,7 @@ function email(id: string, sentAt?: string): EmailCampaignSummary {
     name: `Email ${id}`,
     region: "US",
     platform: "MailChimp",
+    utmCodes: [],
     sentAt,
   };
 }

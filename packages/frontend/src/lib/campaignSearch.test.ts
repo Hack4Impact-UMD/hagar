@@ -46,8 +46,8 @@ describe("parseCampaignSearch", () => {
 
   it("removes duplicates and puts list entries in a fixed order", () => {
     expect(
-      parseCampaignSearch({ status: ["Draft", "Ended", "Draft"] }),
-    ).toEqual({ status: ["Ended", "Draft"] });
+      parseCampaignSearch({ status: ["Ended", "Not Started", "Ended"] }),
+    ).toEqual({ status: ["Not Started", "Ended"] });
   });
 
   it("reads a numeric search as text", () => {
