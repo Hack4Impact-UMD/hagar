@@ -1,22 +1,48 @@
 import {
-  CaretDownIcon,
-  PencilSimpleIcon,
-  PlusCircleIcon,
-} from "@phosphor-icons/react";
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import type { DragEndEvent } from "@dnd-kit/core";
+import {
+  SortableContext,
+  rectSortingStrategy,
+  sortableKeyboardCoordinates,
+} from "@dnd-kit/sortable";
+import { PencilSimpleIcon } from "@phosphor-icons/react";
 import { chartWidth } from "@repo/common";
 import type { ChartDefinition, View, ViewShareOption } from "@repo/common";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { AnalyticDialog } from "@frontend/components/home/AnalyticDialog.tsx";
-import { ViewCard } from "@frontend/components/home/ViewCard.tsx";
+import {
+  PICKER_CONTENT_CLASS,
+  PICKER_ITEM_CLASS,
+  PickerTrigger,
+} from "@frontend/components/home/ViewPicker.tsx";
+import {
+  AddAnalyticCard,
+  SortableViewCard,
+} from "@frontend/components/home/ViewCard.tsx";
 import { Button } from "@frontend/components/ui/button.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuTrigger,
 } from "@frontend/components/ui/dropdown-menu.tsx";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@frontend/components/ui/dialog.tsx";
 import { Separator } from "@frontend/components/ui/separator.tsx";
 import { errorCode, trpc } from "@frontend/lib/trpc.ts";
 
@@ -25,6 +51,7 @@ import {
   cleanName,
   diffDraft,
   draftFromView,
+  moveCard,
   removeCard,
   renameCard,
 } from "@frontend/lib/viewDraft.ts";
@@ -58,10 +85,21 @@ export function ViewEditor({
   // Which card the analytic dialog is for: a card id to edit it, "new" to add
   // one, or null while the dialog is closed.
   const [dialogTarget, setDialogTarget] = useState<string | null>(null);
+  // The card whose removal is being confirmed.
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const update = useMutation(trpc.views.update.mutationOptions());
   const setShareOption = useMutation(
     trpc.views.setShareOption.mutationOptions(),
   );
+  // Dragging starts only from a card's handle, so no activation distance is
+  // needed. The keyboard sensor lets the handle be moved with Space and arrows.
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  );
+  const removedCard = draft.cards.find((c) => c.id === removingId);
   const editedCard = draft.cards.find((c) => c.id === dialogTarget);
   const nameProblem = nameError(draft.name);
   const nameErrorId = useId();
@@ -76,6 +114,10 @@ export function ViewEditor({
     void queryClient.invalidateQueries({
       queryKey: trpc.views.list.queryKey(),
     });
+  }
+
+  function handleDragEnd({ active, over }: DragEndEvent) {
+    if (over) setDraft((d) => moveCard(d, String(active.id), String(over.id)));
   }
 
   async function save() {
@@ -159,9 +201,9 @@ export function ViewEditor({
                 </span>
               )}
             </span>
-            <span className="flex h-13 w-full items-center gap-2 rounded-lg border border-neutral-400 bg-background px-2.5 py-2 has-aria-invalid:border-destructive">
+            <span className="flex h-11 w-full items-center gap-2 rounded-lg border border-ring bg-background px-2.5 py-2 has-aria-invalid:border-destructive">
               {/* The hidden copy of the name sets the input's width. */}
-              <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] overflow-hidden text-[2.1875rem] leading-none font-semibold">
+              <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] overflow-hidden text-3xl leading-none font-semibold">
                 <span
                   aria-hidden="true"
                   className="invisible col-start-1 row-start-1 whitespace-pre"
@@ -182,13 +224,13 @@ export function ViewEditor({
               </span>
               <PencilSimpleIcon
                 aria-hidden="true"
-                className="size-6.75 shrink-0"
+                className="size-6 shrink-0"
               />
             </span>
           </span>
         </label>
-        <p className="row-start-2 text-2xl leading-none font-medium text-[#808080]">
-          Drag cards to reorder. Select X button to remove.
+        <p className="row-start-2 text-xl leading-none font-medium text-muted-foreground">
+          Drag cards to reorder · Select X button to remove.
         </p>
         <div className="row-start-2 flex items-center gap-2.5 justify-self-end">
           {canShare && (
@@ -200,10 +242,12 @@ export function ViewEditor({
           )}
           {/* Placeholder until the backend has a views.delete procedure. */}
           <Button
+            variant="danger"
+            size="toolbar"
             disabled={saving}
-            className="h-8 w-[117px] gap-1 rounded-sm bg-[#DC3E42] px-2.5 text-sm leading-none font-normal text-white hover:bg-[#DC3E42]/90"
+            className="w-29.25"
           >
-            Delete View
+            Delete view
           </Button>
         </div>
       </header>
@@ -221,48 +265,65 @@ export function ViewEditor({
           the negative margin, keeps the remove buttons that poke out past
           each card's corner from being clipped. */}
       <div className="-mx-4 min-h-75 flex-1 overflow-y-auto px-4 pt-10 pb-4">
-        <ul className="grid gap-12.5 md:grid-cols-3">
-          {draft.cards.map((card) => (
-            <ViewCard
-              key={card.id}
-              name={card.chart.name}
-              width={chartWidth(card.chart)}
-              onEdit={() => setDialogTarget(card.id)}
-              onRemove={() => setDraft(removeCard(draft, card.id))}
-              disabled={saving}
-            />
-          ))}
-          <li>
-            <button
-              type="button"
-              onClick={() => setDialogTarget("new")}
-              disabled={saving}
-              className="flex h-67.5 w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary bg-[#F9F6F1] text-lg font-bold text-primary hover:brightness-95 disabled:opacity-50"
-            >
-              <PlusCircleIcon aria-hidden="true" size={48} />
-              Add analytic
-            </button>
-          </li>
-        </ul>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={handleDragEnd}
+        >
+          <SortableContext items={draft.cards} strategy={rectSortingStrategy}>
+            <ul className="grid gap-12.5 md:grid-cols-3">
+              {draft.cards.map((card) => (
+                <SortableViewCard
+                  key={card.id}
+                  id={card.id}
+                  name={card.chart.name}
+                  width={chartWidth(card.chart)}
+                  edit={{
+                    onEdit: () => setDialogTarget(card.id),
+                    onRemove: () => setRemovingId(card.id),
+                    disabled: saving,
+                  }}
+                />
+              ))}
+              <AddAnalyticCard
+                onClick={() => setDialogTarget("new")}
+                disabled={saving}
+              />
+            </ul>
+          </SortableContext>
+        </DndContext>
       </div>
 
       <div className="mt-6 flex justify-end gap-3">
         <Button
-          variant="outline"
+          variant="outlinePrimary"
+          size="toolbar"
           onClick={onExit}
           disabled={saving}
-          className="h-8 w-20 gap-1 rounded-sm border-primary px-2.5 text-sm leading-none font-normal text-primary"
+          className="w-20"
         >
           Cancel
         </Button>
         <Button
+          size="toolbar"
           onClick={() => void save()}
           disabled={saving || nameProblem !== null}
-          className="h-8 w-[130px] gap-1 rounded-sm px-2.5 text-sm leading-none font-normal"
+          className="w-32.5"
         >
           {saving ? "Saving…" : "Save changes"}
         </Button>
       </div>
+
+      <ConfirmDeleteAnalytic
+        name={removedCard?.chart.name}
+        onOpenChange={(open) => {
+          if (!open) setRemovingId(null);
+        }}
+        onConfirm={() => {
+          if (removedCard) setDraft(removeCard(draft, removedCard.id));
+          setRemovingId(null);
+        }}
+      />
 
       <AnalyticDialog
         open={dialogTarget !== null}
@@ -282,6 +343,42 @@ export function ViewEditor({
   );
 }
 
+/** Asks before an analytic is taken out of the view. Open while it has a name. */
+function ConfirmDeleteAnalytic({
+  name,
+  onOpenChange,
+  onConfirm,
+}: {
+  name: string | undefined;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Dialog open={name !== undefined} onOpenChange={onOpenChange}>
+      <DialogContent className="gap-4 sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Delete Analytic?</DialogTitle>
+          <DialogDescription>
+            This permanently removes{" "}
+            <strong className="text-foreground">{name}</strong>. This action
+            cannot be undone.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button type="button" variant="outlinePrimary" size="toolbar">
+              Cancel
+            </Button>
+          </DialogClose>
+          <Button variant="danger" size="toolbar" onClick={onConfirm}>
+            Delete Analytic
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** Styled like the view picker it replaces while customizing. */
 function ShareMenu({
   value,
@@ -295,18 +392,10 @@ function ShareMenu({
   const label = SHARE_OPTIONS.find((o) => o.value === value)?.label;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        disabled={disabled}
-        aria-label="Who can see this view"
-        className="group flex h-8 w-41.5 items-center justify-center gap-1 rounded-sm border border-primary bg-white px-2.5 text-sm font-medium text-primary disabled:opacity-50"
-      >
-        <span className="truncate">{label}</span>
-        <CaretDownIcon
-          weight="bold"
-          className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-180"
-        />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="rounded-lg p-0 shadow-lg">
+      <PickerTrigger disabled={disabled} aria-label="Who can see this view">
+        {label}
+      </PickerTrigger>
+      <DropdownMenuContent className={PICKER_CONTENT_CLASS}>
         <DropdownMenuRadioGroup
           value={value}
           onValueChange={(next) => onChange(next as ViewShareOption)}
@@ -315,7 +404,7 @@ function ShareMenu({
             <DropdownMenuRadioItem
               key={option.value}
               value={option.value}
-              className="rounded-none px-3 py-2 text-sm focus:bg-sidebar data-[state=checked]:bg-sidebar [&_svg]:size-5 [&_svg]:text-primary"
+              className={PICKER_ITEM_CLASS}
             >
               {option.label}
             </DropdownMenuRadioItem>
