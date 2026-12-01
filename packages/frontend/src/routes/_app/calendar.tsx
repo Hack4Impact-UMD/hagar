@@ -34,24 +34,11 @@ import {
   campaignDateToDay,
   exclusiveEndDay,
 } from "@frontend/lib/campaign-dates.ts";
+import { currentYearMonth, parseMonth } from "@frontend/lib/calendarMonth.ts";
 import { trpc } from "@frontend/lib/trpc.ts";
 
-const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 const ALL_REGIONS = "all";
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-
-function currentYearMonth(now = new Date()): string {
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  return `${year}-${month}`;
-}
-
-function parseMonthParam(raw: unknown, fallback = currentYearMonth()): string {
-  if (typeof raw === "string" && MONTH_PATTERN.test(raw)) {
-    return raw;
-  }
-  return fallback;
-}
 
 function parseYearMonth(month: string): {
   year: number;
@@ -103,7 +90,7 @@ function renderDayCell(arg: DayCellInfo) {
   );
 }
 
-function renderCampaignEvent(arg: EventDisplayInfo) {
+function renderCampaignEvent(arg: EventDisplayInfo, month: string) {
   const campaignId = String(arg.event.extendedProps.campaignId ?? arg.event.id);
   const region = String(arg.event.extendedProps.region ?? "");
   const color = arg.event.extendedProps.color as CampaignColor;
@@ -113,7 +100,10 @@ function renderCampaignEvent(arg: EventDisplayInfo) {
     <Tooltip>
       <TooltipTrigger asChild>
         <Link
-          to={`/campaigns/${campaignId}` as "/campaigns"}
+          to="/campaigns/$campaignId"
+          params={{ campaignId }}
+          // Lets the campaign page's back button return to this month.
+          search={{ from: "calendar", month }}
           data-testid={`campaign-event-${campaignId}`}
           className={`${CAMPAIGN_COLOR_CLASS[color]} mx-2 flex h-6.5 w-[calc(100%-1rem)] items-center truncate rounded-full px-3 text-sm leading-none font-semibold text-white transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none`}
         >
@@ -133,7 +123,7 @@ function renderCampaignEvent(arg: EventDisplayInfo) {
 export const Route = createFileRoute("/_app/calendar")({
   head: () => pageTitle("Calendar"),
   validateSearch: (search: Record<string, unknown>) => ({
-    month: parseMonthParam(search.month),
+    month: parseMonth(search.month) ?? currentYearMonth(),
   }),
   component: CalendarPage,
 });
@@ -304,7 +294,7 @@ function CalendarPage() {
               dayHeaderClass="py-2.5 text-sm font-semibold text-foreground"
               blockEventClass="hagar-event-bar rounded-full border-0 bg-transparent shadow-none"
               dayCellTopContent={renderDayCell}
-              eventContent={renderCampaignEvent}
+              eventContent={(arg) => renderCampaignEvent(arg, month)}
               events={events}
             />
           </div>
