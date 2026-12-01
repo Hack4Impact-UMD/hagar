@@ -39,7 +39,7 @@ const COLUMNS = [
   { label: "Actions", width: "w-[13%]" },
 ];
 
-// Below this the columns get too cramped (the actions column needs ~130px), so
+// Below this the columns get too cramped (the actions column needs ~8rem), so
 // the table scrolls sideways instead of shrinking further.
 const TABLE_MIN_WIDTH = "min-w-[64rem]";
 
