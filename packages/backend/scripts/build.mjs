@@ -17,8 +17,17 @@ const manifest = JSON.parse(
  * `firebase-admin` pulls in native gRPC code that must not be inlined.
  * Everything else -- including `@repo/common` -- is bundled, so the deploy
  * artifact never sees a `workspace:*` dependency.
+ *
+ * `@sparticuz/chromium` reads its Chromium binary from its own package folder
+ * at runtime, so it has to be installed at deploy time, not bundled.
+ * `puppeteer-core` is kept beside it so the two are always installed together.
  */
-const external = ["firebase-functions", "firebase-admin"];
+const external = [
+  "firebase-functions",
+  "firebase-admin",
+  "puppeteer-core",
+  "@sparticuz/chromium",
+];
 
 /** @type {import("esbuild").BuildOptions} */
 const options = {

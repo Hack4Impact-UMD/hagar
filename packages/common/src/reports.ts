@@ -1,30 +1,59 @@
 import { type } from "arktype";
 import { canDeleteView } from "@common/views.ts";
 import { utcDateString } from "@common/dates.ts";
-import { chartDefinition } from "@common/charts.ts";
+import { chartData, chartDefinition } from "@common/charts.ts";
 import { firestoreDocId } from "@common/ids.ts";
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
 /**
  * Report PDFs live in Cloud Storage at `reports/<viewId>/<reportId>.pdf`, and
- * the report document stores that path. The client picks the `reportId` (a
- * UUID) and uploads the PDF there first, then asks the backend to record it, so
- * the file name is also the id of the report document. The view folder keeps
- * every report of a view together.
+ * the report document stores that path. The backend picks the `reportId` (a
+ * UUID), renders the PDF and writes it there, so the file name is also the id
+ * of the report document. The view folder keeps every report of a view
+ * together.
  */
 export const reportPath = type(
   new RegExp(`^reports/[^/]{1,128}/${UUID}\\.pdf$`),
 );
 
-/** What the client generates for a new report. */
+/** The id of a report, which is also its PDF's file name. */
 export const reportUuid = type(new RegExp(`^${UUID}$`));
 
 /** A view id a client may send. Its length matches the folder segment in `reportPath`. */
 export const viewIdInput = firestoreDocId;
 
-/** Keep in step with the size limit in `storage.rules`. */
 export const MAX_REPORT_BYTES = 200 * 1024 * 1024;
+
+/**
+ * The page the backend loads in a headless browser to print a report. It is
+ * the same app as everyone else uses, so it reads what to draw from
+ * `window[REPORT_DATA_KEY]`, which the backend sets before the page loads,
+ * instead of signing in and fetching it.
+ */
+export const REPORT_PRINT_PATH = "/print/report";
+export const REPORT_DATA_KEY = "__REPORT_DATA__";
+
+/**
+ * The attribute the page sets on `<html>` once every chart is drawn. The
+ * backend waits for it before printing, because a PDF taken earlier would
+ * catch charts half drawn.
+ */
+export const REPORT_READY_ATTRIBUTE = "data-report-ready";
+
+/**
+ * Everything the print page draws. A chart whose numbers couldn't be read has
+ * `data: null`, so one missing email doesn't stop the rest of the report.
+ */
+export const reportPrintData = type({
+  viewName: "string",
+  takenAt: utcDateString,
+  charts: type({
+    chart: chartDefinition,
+    data: chartData.or("null"),
+  }).array(),
+});
+export type ReportPrintData = typeof reportPrintData.infer;
 
 export function reportFolder(viewId: string): string {
   return `reports/${viewId}/`;
@@ -69,13 +98,9 @@ export const listReportsInput = type({ "viewId?": viewIdInput })
   .or("undefined");
 export type ListReportsInput = typeof listReportsInput.infer;
 
-/**
- * Records a report whose PDF the caller has already uploaded to
- * `reportFilePath(viewId, reportId)`.
- */
+/** Renders and records a report of a view as it is now. */
 export const createReportInput = type({
   viewId: viewIdInput,
-  reportId: reportUuid,
   "notes?": "string <= 10000",
 }).onUndeclaredKey("reject");
 export type CreateReportInput = typeof createReportInput.infer;

@@ -18,6 +18,18 @@ const PAGES = [
 ];
 
 describe("redirectFor", () => {
+  it("opens the report print page for everyone, signed in or not", () => {
+    const stages: UserStage[] = [
+      "PROFILE SETUP",
+      "EMAIL VERIFICATION",
+      "AWAITING APPROVAL",
+      "ACTIVE",
+    ];
+    for (const profile of [null, ...stages.map(profileIn)]) {
+      expect(redirectFor(profile, "/print/report")).toBeNull();
+    }
+  });
+
   const cases: [string, UserProfile | null, string][] = [
     ["signed out", null, "/login"],
     ["in profile setup", profileIn("PROFILE SETUP"), "/profile-setup"],
