@@ -97,10 +97,18 @@ export function ViewPicker({
             placeholder="Search"
             aria-label="Search views"
             // The menu jumps to the row starting with a typed letter, which
-            // would pull focus out of this field. Arrows still reach it so
-            // they can move down into the list.
+            // would pull focus out of this field, so keys stay here. Escape
+            // still closes the menu. The menu only moves focus on ArrowDown
+            // when it has focus itself, not a field inside it, so that move is
+            // made here.
             onKeyDown={(e) => {
-              if (e.key !== "ArrowDown" && e.key !== "Escape") {
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                e.currentTarget
+                  .closest<HTMLElement>('[role="menu"]')
+                  ?.querySelector<HTMLElement>('[role="menuitemradio"]')
+                  ?.focus();
+              } else if (e.key !== "Escape") {
                 e.stopPropagation();
               }
             }}
