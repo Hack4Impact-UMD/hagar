@@ -6,6 +6,7 @@ import type {
 import { describe, expect, it } from "vitest";
 import { fakeFirestore } from "@backend/testing/fakeFirestore.ts";
 import {
+  getEmailCampaign,
   listEmailCampaigns,
   listEmailLists,
 } from "@backend/services/emails.ts";
@@ -207,6 +208,41 @@ describe("listEmailCampaigns", () => {
     });
 
     expect(emails.map((e) => e.emailCampaignId)).toEqual(["unsent"]);
+  });
+});
+
+describe("getEmailCampaign", () => {
+  const stored = {
+    platform: "MailChimp",
+    region: "Australia",
+    platformCampaignID: "mc-1",
+    listIDs: ["list-1"],
+    name: "Spring appeal",
+    contentPath: "email-content/mailchimp/mc-1.html",
+    utmCodes: ["spring"],
+    sentAt: SENT.april,
+    sent: 1200,
+    lastFetchedAt: fetchedAt,
+    notes: "",
+    snapshots,
+  };
+
+  it("returns the whole email under its id, without stray stored fields", async () => {
+    const { db } = fakeFirestore({
+      "email-campaigns": { spring: { ...stored, internal: "secret" } },
+    });
+
+    await expect(
+      getEmailCampaign(db, actor("Viewer"), { emailCampaignId: "spring" }),
+    ).resolves.toEqual({ emailCampaignId: "spring", ...stored });
+  });
+
+  it("throws NOT_FOUND for an id with no email", async () => {
+    const { db } = seeded();
+
+    await expect(
+      getEmailCampaign(db, admin, { emailCampaignId: "missing" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
 
