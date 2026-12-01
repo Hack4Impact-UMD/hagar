@@ -1,0 +1,55 @@
+import { useQuery } from "@tanstack/react-query";
+import {
+  EmailCard,
+  EmailCardTitle,
+} from "@frontend/components/emails/email-card.tsx";
+import { Button } from "@frontend/components/ui/button.tsx";
+import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
+import { emailContentOptions } from "@frontend/lib/emailContent.ts";
+
+/** The email as recipients saw it, from the HTML stored at `contentPath`. */
+export function EmailPreview({
+  name,
+  contentPath,
+}: {
+  name: string;
+  contentPath: string;
+}) {
+  const content = useQuery(emailContentOptions(contentPath));
+
+  return (
+    <EmailCard
+      data-testid="email-preview"
+      className="flex min-h-[40rem] flex-col gap-5"
+    >
+      <EmailCardTitle>Email Preview</EmailCardTitle>
+      {content.isPending ? (
+        <Skeleton className="flex-1" />
+      ) : content.isError ? (
+        <div
+          role="alert"
+          data-testid="email-preview-error"
+          className="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-3 text-center"
+        >
+          <p>Couldn&apos;t load this email&apos;s content.</p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void content.refetch()}
+          >
+            Try again
+          </Button>
+        </div>
+      ) : (
+        <iframe
+          title={`Preview of ${name}`}
+          srcDoc={content.data}
+          // An empty sandbox runs no scripts and gives the email an opaque
+          // origin, so its HTML can't touch this page or the user's session.
+          sandbox=""
+          className="w-full flex-1 rounded-md border-0"
+        />
+      )}
+    </EmailCard>
+  );
+}
