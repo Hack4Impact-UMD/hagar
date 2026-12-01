@@ -2,6 +2,7 @@ import { type } from "arktype";
 import type { UtcDateString } from "@common/dates.ts";
 import { utcDateString } from "@common/dates.ts";
 import type { EmailCampaignSummary } from "@common/emails.ts";
+import { firestoreDocId } from "@common/ids.ts";
 import { userRegion } from "@common/user.ts";
 
 /**
@@ -11,19 +12,26 @@ import { userRegion } from "@common/user.ts";
 export const linkedItem = type({
   type: "'EMAIL'",
   // The id of the item in our own database. For an email campaign that is its
-  // `emailCampaignId`, not the platform's own campaign id.
-  id: "string >= 1",
+  // `emailCampaignId`, not the platform's own campaign id. It is used as a
+  // document id, so it must be one Firestore accepts.
+  id: firestoreDocId,
 });
 export type LinkedItem = typeof linkedItem.infer;
 
-const campaignId = type("string >= 1");
+const campaignId = firestoreDocId;
 // Length caps exist only to bound abuse. They sit far above any real value.
+export const MAX_CAMPAIGN_NAME_LENGTH = 500;
+// A blank name would show up as an empty row in the campaign list.
+const campaignName = type(`1 <= string <= ${MAX_CAMPAIGN_NAME_LENGTH}`).narrow(
+  (name, ctx) =>
+    name.trim() !== "" || ctx.mustBe("a name with a non-space character"),
+);
 const campaignNotes = type("string <= 10000");
 const utmCode = type("1 <= string <= 500");
 
 /** The shape stored at `campaigns/{campaignId}`. `campaignId` is the document id. */
 export const storedCampaign = type({
-  name: "1 <= string <= 500",
+  name: campaignName,
   // Which region the campaign runs in. It describes the campaign and does not
   // limit who can see or change it.
   region: userRegion,
@@ -130,5 +138,36 @@ export function campaignDateRanges(
   _campaigns: readonly Campaign[],
   _emails: readonly Pick<EmailCampaignSummary, "emailCampaignId" | "sentAt">[],
 ): CampaignDateRange[] {
-  throw new Error("campaignDateRanges is not implemented yet.");
+  const sentAtById = new Map(
+    _emails.map((email) => [email.emailCampaignId, email.sentAt]),
+  );
+
+  const ranges: CampaignDateRange[] = [];
+  for (const campaign of _campaigns) {
+    let startDate: UtcDateString | undefined;
+    let endDate: UtcDateString | undefined;
+
+    for (const item of campaign.linkedItems) {
+      // this only reads EMAILS for now, other linked item types will be added later
+      if (item.type !== "EMAIL") continue;
+      const sentAt = sentAtById.get(item.id);
+      if (!sentAt) continue;
+
+      if (startDate === undefined || sentAt < startDate) {
+        startDate = sentAt;
+      }
+      if (endDate === undefined || sentAt > endDate) {
+        endDate = sentAt;
+      }
+    }
+
+    if (startDate !== undefined && endDate !== undefined) {
+      ranges.push({
+        campaignId: campaign.campaignId,
+        startDate,
+        endDate,
+      });
+    }
+  }
+  return ranges;
 }

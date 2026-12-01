@@ -18,7 +18,6 @@ import {
   CampaignTable,
   CampaignTableMessage,
   CampaignTableSkeleton,
-  CampaignViewToggle,
 } from "@frontend/components/campaigns-list/campaign-table.tsx";
 import type { CampaignRow } from "@frontend/lib/campaign-list.ts";
 import {
@@ -126,10 +125,10 @@ function Campaigns() {
     body = <CampaignTable rows={visible} canEdit={canEdit} {...sortProps} />;
   }
   return (
-    <main className="flex h-svh flex-col gap-5 px-6 pt-19 pb-10 md:px-10">
+    <main className="flex h-svh flex-col gap-6 px-6 py-6 md:px-10">
       <h1
         data-testid="campaigns"
-        className="shrink-0 text-[2.1875rem] leading-none font-semibold text-black"
+        className="shrink-0 text-[2.1875rem] leading-[normal] font-bold text-black"
       >
         Campaign List
       </h1>
@@ -140,10 +139,7 @@ function Campaigns() {
             setSearch={setSearch}
             latestQ={latestQ}
           />
-          <div className="flex items-center gap-5">
-            {canEdit ? <AddCampaignButton /> : null}
-            <CampaignViewToggle />
-          </div>
+          {canEdit ? <AddCampaignButton /> : null}
         </div>
         {failed ? null : (
           <CampaignFilterChips

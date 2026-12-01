@@ -1,6 +1,7 @@
 import { type } from "arktype";
 import { utcDateString } from "@common/dates.ts";
 import { chartDefinition } from "@common/charts.ts";
+import { firestoreDocId } from "@common/ids.ts";
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
@@ -18,14 +19,8 @@ export const reportPath = type(
 /** What the client generates for a new report. */
 export const reportUuid = type(new RegExp(`^${UUID}$`));
 
-/**
- * A view id a client may send. Firestore throws on an id with a `/`, on `.` and
- * `..`, and on `__name__`, which would reach the caller as a server error
- * instead of "not found". The length matches the folder segment in `reportPath`.
- */
-export const viewIdInput = type(
-  new RegExp(`^(?!\\.{1,2}$)(?!__.*__$)[^/]{1,128}$`),
-);
+/** A view id a client may send. Its length matches the folder segment in `reportPath`. */
+export const viewIdInput = firestoreDocId;
 
 /** Keep in step with the size limit in `storage.rules`. */
 export const MAX_REPORT_BYTES = 200 * 1024 * 1024;

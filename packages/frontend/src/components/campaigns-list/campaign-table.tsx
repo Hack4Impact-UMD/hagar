@@ -1,10 +1,5 @@
 import type { ReactNode } from "react";
-import {
-  CaretDownIcon,
-  CaretUpIcon,
-  ListIcon,
-  SquaresFourIcon,
-} from "@phosphor-icons/react";
+import { CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react";
 import { CampaignRowMenu } from "@frontend/components/campaigns-list/campaign-row-menu.tsx";
 import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
 import {
@@ -233,31 +228,5 @@ export function CampaignTableSkeleton({ sort }: { sort?: SortDirection }) {
         </TableRow>
       ))}
     </CampaignTableFrame>
-  );
-}
-
-/** List is the only view for now */
-export function CampaignViewToggle() {
-  return (
-    <div className="flex items-center">
-      <button
-        type="button"
-        aria-pressed="true"
-        aria-label="List view"
-        className="rounded-md p-1 text-[#1F1F1F]"
-      >
-        <ListIcon className="size-5" />
-      </button>
-      <button
-        type="button"
-        aria-pressed="false"
-        aria-label="Grid view"
-        title="Grid view is coming soon"
-        disabled
-        className="rounded-md p-1 text-[#B5B0AA] disabled:cursor-not-allowed"
-      >
-        <SquaresFourIcon className="size-5" />
-      </button>
-    </div>
   );
 }
