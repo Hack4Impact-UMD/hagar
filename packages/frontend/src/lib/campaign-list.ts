@@ -1,20 +1,16 @@
-import type {
-  Campaign,
-  CampaignDateRange,
-  LinkedItem,
-  UserRegion,
-} from "@repo/common";
-import { DAY_MS, dateWindow } from "@frontend/lib/listFilters.ts";
+import type { Campaign, LinkedItem, UserRegion } from "@repo/common";
+import { customWindow, dateWindow } from "@frontend/lib/listFilters.ts";
 import type { DateFilter, SortDirection } from "@frontend/lib/listFilters.ts";
+import { campaignDateToDay, localDay } from "@frontend/lib/campaign-dates.ts";
 
-export const campaignStatuses = ["Active", "Ended", "Draft"] as const;
+export const campaignStatuses = ["Active", "Not Started", "Ended"] as const;
 export type CampaignStatus = (typeof campaignStatuses)[number];
 
 /** The dot drawn beside a status in the table and in the Status filter. */
 export const STATUS_DOT_CLASS: Record<CampaignStatus, string> = {
-  Active: "bg-[#5EB1EF]",
-  Ended: "bg-[#30A46C]",
-  Draft: "bg-[#D6AE51]",
+  Active: "bg-[#30A46C]",
+  "Not Started": "bg-[#D6AE51]",
+  Ended: "bg-[#5EB1EF]",
 };
 
 export type Channel = LinkedItem["type"];
@@ -25,20 +21,20 @@ export const CHANNEL_LABELS: Record<Channel, string> = {
 };
 export const channels = Object.keys(CHANNEL_LABELS) as Channel[];
 
-// A campaign counts as running while its latest email is at most this old.
-const ACTIVE_WINDOW_DAYS = 14;
-
 /**
- * Draft: no dated emails yet. Active: the latest email went out within the
- * last 14 days. Ended: the latest email is older than that.
+ * Not Started: starts after `today`. Active: `today` is between the start and
+ * end days, both included. Ended: the end day has passed. `today` is the
+ * viewer's own calendar day, so a campaign doesn't end early for anyone behind
+ * UTC.
  */
 export function campaignStatus(
-  range: CampaignDateRange | undefined,
-  now: Date,
+  campaign: Pick<Campaign, "startDate" | "endDate">,
+  today: string,
 ): CampaignStatus {
-  if (!range) return "Draft";
-  const sinceLast = now.getTime() - new Date(range.endDate).getTime();
-  return sinceLast <= ACTIVE_WINDOW_DAYS * DAY_MS ? "Active" : "Ended";
+  // Days as YYYY-MM-DD compare in date order.
+  if (today < campaignDateToDay(campaign.startDate)) return "Not Started";
+  if (today > campaignDateToDay(campaign.endDate)) return "Ended";
+  return "Active";
 }
 
 /** One entry per kind of linked item, in the order each first appears. */
@@ -48,27 +44,21 @@ export function campaignChannels(campaign: Campaign): Channel[] {
 
 export type CampaignRow = {
   campaign: Campaign;
-  range: CampaignDateRange | undefined;
   status: CampaignStatus;
   channels: Channel[];
 };
 
-/** Joins each campaign to its date range and works out what the table shows. */
+/** Works out what the table shows for each campaign as of `now`. */
 export function toCampaignRows(
   campaigns: readonly Campaign[],
-  ranges: readonly CampaignDateRange[],
   now: Date,
 ): CampaignRow[] {
-  const rangeById = new Map(ranges.map((range) => [range.campaignId, range]));
-  return campaigns.map((campaign) => {
-    const range = rangeById.get(campaign.campaignId);
-    return {
-      campaign,
-      range,
-      status: campaignStatus(range, now),
-      channels: campaignChannels(campaign),
-    };
-  });
+  const today = localDay(now);
+  return campaigns.map((campaign) => ({
+    campaign,
+    status: campaignStatus(campaign, today),
+    channels: campaignChannels(campaign),
+  }));
 }
 
 export type CampaignFilters = {
@@ -91,13 +81,14 @@ export const NO_FILTERS: CampaignFilters = {
 function matchesDate(row: CampaignRow, date: DateFilter, now: Date): boolean {
   const window = dateWindow(date, now);
   if (!window) return true;
-  // Drafts have no dates, so they can only match "All time".
-  if (!row.range) return false;
-  // A campaign matches if it ran at any point in the window.
-  return (
-    new Date(row.range.startDate) <= window.end &&
-    new Date(row.range.endDate) >= window.start
-  );
+  // Read as whole local days, like the window, so a campaign's first and last
+  // days count in full.
+  const runs = customWindow({
+    from: campaignDateToDay(row.campaign.startDate),
+    to: campaignDateToDay(row.campaign.endDate),
+  });
+  // A campaign matches if it runs at any point in the window.
+  return runs.start <= window.end && runs.end >= window.start;
 }
 
 function matchesAny<T>(selected: readonly T[], values: readonly T[]): boolean {
@@ -121,8 +112,7 @@ export function filterCampaigns(
 }
 
 /**
- * Orders by when each campaign last sent, newest first by default. Drafts have
- * no date, so they go last in either direction. Ties fall back to name so the
+ * Orders by end date, latest first by default. Ties fall back to name so the
  * order is stable.
  */
 export function sortCampaigns(
@@ -131,12 +121,9 @@ export function sortCampaigns(
 ): CampaignRow[] {
   const sign = direction === "desc" ? -1 : 1;
   return [...rows].sort((a, b) => {
-    if (!a.range || !b.range) {
-      if (a.range) return -1;
-      if (b.range) return 1;
-    } else if (a.range.endDate !== b.range.endDate) {
-      return a.range.endDate < b.range.endDate ? -sign : sign;
-    }
+    const aEnd = a.campaign.endDate;
+    const bEnd = b.campaign.endDate;
+    if (aEnd !== bEnd) return aEnd < bEnd ? -sign : sign;
     return a.campaign.name.localeCompare(b.campaign.name);
   });
 }

@@ -1,4 +1,8 @@
-import type { ActiveUserProfile, StoredCampaign } from "@repo/common";
+import type {
+  ActiveUserProfile,
+  StoredCampaign,
+  UpdateCampaignInput,
+} from "@repo/common";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeFirestore } from "@backend/testing/fakeFirestore.ts";
 import {
@@ -13,6 +17,7 @@ import {
   removeUtmCode,
   setCampaignNotes,
   toCampaign,
+  updateCampaign,
 } from "@backend/services/campaigns.ts";
 
 const NOW = "2024-06-01T00:00:00.000Z";
@@ -23,6 +28,9 @@ function campaign(
   return {
     name: "Spring launch",
     region: "US",
+    color: "Blue",
+    startDate: "2024-03-01T00:00:00.000Z",
+    endDate: "2024-05-31T00:00:00.000Z",
     notes: "Targets returning donors",
     utmCodes: ["spring_launch"],
     linkedItems: [{ type: "EMAIL", id: "email-1" }],
@@ -144,18 +152,22 @@ describe("listCampaigns", () => {
 });
 
 describe("createCampaign", () => {
+  const AUTUMN = {
+    name: "Autumn appeal",
+    region: "Canada",
+    color: "Orange",
+    startDate: "2024-09-01T00:00:00.000Z",
+    endDate: "2024-11-30T00:00:00.000Z",
+  } as const;
+
   it("stores an empty campaign under a fresh id and returns it", async () => {
     freezeTime();
     const { db, doc } = fakeFirestore();
 
-    const created = await createCampaign(db, admin, {
-      name: "Autumn appeal",
-      region: "Canada",
-    });
+    const created = await createCampaign(db, admin, AUTUMN);
 
     const expected: StoredCampaign = {
-      name: "Autumn appeal",
-      region: "Canada",
+      ...AUTUMN,
       notes: "",
       utmCodes: [],
       linkedItems: [],
@@ -167,10 +179,9 @@ describe("createCampaign", () => {
 
   it("gives each new campaign its own id", async () => {
     const { db } = fakeFirestore();
-    const input = { name: "Autumn appeal", region: "US" } as const;
 
-    const first = await createCampaign(db, admin, input);
-    const second = await createCampaign(db, admin, input);
+    const first = await createCampaign(db, admin, AUTUMN);
+    const second = await createCampaign(db, admin, AUTUMN);
 
     expect(first.campaignId).not.toBe(second.campaignId);
   });
@@ -227,6 +238,117 @@ describe("getCampaign", () => {
 
     await expect(
       getCampaign(db, admin, { campaignId: "missing" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("updateCampaign", () => {
+  const details: Required<Omit<UpdateCampaignInput, "campaignId" | "region">> =
+    {
+      name: "Spring launch, extended",
+      color: "Purple",
+      startDate: "2024-03-15T00:00:00.000Z",
+      endDate: "2024-06-30T00:00:00.000Z",
+      utmCodes: ["spring_launch", "spring_june"],
+    };
+
+  it("replaces the details and stamps the update time", async () => {
+    freezeTime();
+    const { db, doc } = seeded();
+
+    const updated = await updateCampaign(db, admin, {
+      campaignId: "middle",
+      ...details,
+    });
+
+    const expected = { ...CAMPAIGNS.middle, ...details, updatedAt: NOW };
+    expect(updated).toEqual({ campaignId: "middle", ...expected });
+    expect(doc("campaigns", "middle")).toEqual(expected);
+  });
+
+  it("leaves the notes, region and links alone when it isn't sent them", async () => {
+    freezeTime();
+    const { db, doc } = seeded();
+
+    await updateCampaign(db, admin, { campaignId: "newest", ...details });
+
+    expect(doc("campaigns", "newest")).toEqual({
+      ...CAMPAIGNS.newest,
+      ...details,
+      updatedAt: NOW,
+    });
+  });
+
+  it("can move a campaign to another region", async () => {
+    freezeTime();
+    const { db, doc } = seeded();
+
+    await updateCampaign(db, admin, { campaignId: "middle", region: "Canada" });
+
+    expect(doc("campaigns", "middle")).toEqual({
+      ...CAMPAIGNS.middle,
+      region: "Canada",
+      updatedAt: NOW,
+    });
+  });
+
+  it("changes only the details it is sent", async () => {
+    freezeTime();
+    const { db, doc } = seeded();
+
+    const updated = await updateCampaign(db, admin, {
+      campaignId: "middle",
+      color: "Pink",
+    });
+
+    const expected = { ...CAMPAIGNS.middle, color: "Pink", updatedAt: NOW };
+    expect(updated).toEqual({ campaignId: "middle", ...expected });
+    expect(doc("campaigns", "middle")).toEqual(expected);
+  });
+
+  it("checks a lone date against the stored one", async () => {
+    const { db, doc } = seeded();
+
+    // `middle` starts 2024-03-01 and ends 2024-05-31.
+    await expect(
+      updateCampaign(db, admin, {
+        campaignId: "middle",
+        endDate: "2024-02-29T00:00:00.000Z",
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      updateCampaign(db, admin, {
+        campaignId: "middle",
+        startDate: "2024-06-01T00:00:00.000Z",
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(doc("campaigns", "middle")).toEqual(CAMPAIGNS.middle);
+  });
+
+  it("changes nothing when the details are the same", async () => {
+    freezeTime();
+    const { db, doc } = seeded();
+
+    // `middle` uses the defaults from `campaign()`.
+    const updated = await updateCampaign(db, admin, {
+      campaignId: "middle",
+      name: "Spring launch",
+      region: "US",
+      color: "Blue",
+      startDate: "2024-03-01T00:00:00.000Z",
+      endDate: "2024-05-31T00:00:00.000Z",
+      utmCodes: ["spring_launch"],
+    });
+
+    expect(updated).toEqual(campaignOf("middle"));
+    expect(doc("campaigns", "middle")).toEqual(CAMPAIGNS.middle);
+  });
+
+  it("throws NOT_FOUND for an unknown campaign", async () => {
+    const { db } = seeded();
+
+    await expect(
+      updateCampaign(db, admin, { campaignId: "missing", ...details }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });

@@ -13,11 +13,15 @@ import {
   withUtmCode,
   withoutLinkedItem,
   withoutUtmCode,
+  updateCampaignInput,
 } from "@common/campaigns.ts";
 
 const stored = {
   name: "Spring launch",
   region: "US",
+  color: "Green",
+  startDate: "2024-05-01T00:00:00.000Z",
+  endDate: "2024-06-30T00:00:00.000Z",
   notes: "Targets returning donors",
   updatedAt: "2024-05-01T12:30:00.000Z",
   utmCodes: ["spring_launch", "spring_launch_email"],
@@ -36,7 +40,14 @@ describe("campaign procedure inputs", () => {
       }),
       linkedItemInput({ campaignId: "c-1", item: { ...item, extra: 1 } }),
       utmCodeInput({ campaignId: "c-1", utmCode: "x", extra: 1 }),
-      createCampaignInput({ name: "x", region: "US", linkedItems: [] }),
+      createCampaignInput({
+        name: "x",
+        region: "US",
+        color: "Blue",
+        startDate: stored.startDate,
+        endDate: stored.endDate,
+        linkedItems: [],
+      }),
     ]) {
       expect(result).toBeInstanceOf(type.errors);
     }
@@ -55,12 +66,19 @@ describe("campaign ids and names", () => {
   });
 
   it("reject a name with only whitespace, but keep the name as written", () => {
+    // Everything but the name is valid, so only the name can fail.
+    const rest = {
+      region: "US",
+      color: "Blue",
+      startDate: stored.startDate,
+      endDate: stored.endDate,
+    };
     for (const blank of [" ", "\t\n", "   "]) {
-      expect(createCampaignInput({ name: blank, region: "US" })).toBeInstanceOf(
+      expect(createCampaignInput({ ...rest, name: blank })).toBeInstanceOf(
         type.errors,
       );
     }
-    const padded = { name: "  Spring launch ", region: "US" };
+    const padded = { ...rest, name: "  Spring launch " };
     expect(createCampaignInput(padded)).toEqual(padded);
   });
 });
@@ -187,5 +205,88 @@ describe("campaignDateRanges", () => {
         endDate: "2024-04-01T09:00:00.000Z",
       },
     ]);
+  });
+});
+
+describe("createCampaignInput", () => {
+  const input = {
+    name: "Spring launch",
+    region: "US",
+    color: "Blue",
+    startDate: "2024-05-01T00:00:00.000Z",
+    endDate: "2024-06-30T00:00:00.000Z",
+  };
+
+  it("accepts a campaign that starts and ends on the same day", () => {
+    expect(
+      createCampaignInput({ ...input, endDate: input.startDate }),
+    ).not.toBeInstanceOf(type.errors);
+  });
+
+  it("rejects an end date before the start date", () => {
+    expect(
+      createCampaignInput({ ...input, endDate: "2024-04-30T00:00:00.000Z" }),
+    ).toBeInstanceOf(type.errors);
+  });
+
+  it("rejects dates that aren't midnight UTC", () => {
+    expect(
+      createCampaignInput({
+        ...input,
+        startDate: "2024-05-01T09:30:00.000Z",
+      }),
+    ).toBeInstanceOf(type.errors);
+  });
+});
+
+describe("updateCampaignInput", () => {
+  const input = {
+    campaignId: "c-1",
+    name: "Spring launch",
+    color: "Blue",
+    startDate: "2024-05-01T00:00:00.000Z",
+    endDate: "2024-06-30T00:00:00.000Z",
+    utmCodes: ["spring", "spring_email"],
+  };
+
+  it("accepts a full set of details, including no UTM codes", () => {
+    expect(updateCampaignInput(input)).not.toBeInstanceOf(type.errors);
+    expect(updateCampaignInput({ ...input, utmCodes: [] })).not.toBeInstanceOf(
+      type.errors,
+    );
+  });
+
+  it("accepts any subset of the details, so untouched ones aren't sent", () => {
+    expect(updateCampaignInput({ campaignId: "c-1" })).not.toBeInstanceOf(
+      type.errors,
+    );
+    expect(
+      updateCampaignInput({ campaignId: "c-1", color: "Pink" }),
+    ).not.toBeInstanceOf(type.errors);
+    // Checked against the stored start date by the service instead.
+    expect(
+      updateCampaignInput({ campaignId: "c-1", endDate: input.endDate }),
+    ).not.toBeInstanceOf(type.errors);
+  });
+
+  it("rejects an end date before the start date when both are sent", () => {
+    expect(
+      updateCampaignInput({ ...input, endDate: "2024-04-30T00:00:00.000Z" }),
+    ).toBeInstanceOf(type.errors);
+  });
+
+  it("rejects the same UTM code twice", () => {
+    expect(
+      updateCampaignInput({ ...input, utmCodes: ["spring", "spring"] }),
+    ).toBeInstanceOf(type.errors);
+  });
+
+  it("rejects fields that have their own procedures", () => {
+    expect(updateCampaignInput({ ...input, notes: "x" })).toBeInstanceOf(
+      type.errors,
+    );
+    expect(updateCampaignInput({ ...input, linkedItems: [] })).toBeInstanceOf(
+      type.errors,
+    );
   });
 });

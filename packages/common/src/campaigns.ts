@@ -4,6 +4,7 @@ import { utcDateString } from "@common/dates.ts";
 import type { EmailCampaignSummary } from "@common/emails.ts";
 import { firestoreDocId } from "@common/ids.ts";
 import { userRegion } from "@common/user.ts";
+import { utmCode } from "@common/utm.ts";
 
 /**
  * Something a campaign is tied to. Add a variant per kind of linked item, each
@@ -29,7 +30,46 @@ const campaignName = type(`1 <= string <= ${MAX_CAMPAIGN_NAME_LENGTH}`).narrow(
 /** The most characters a campaign's notes may hold, in UTF-16 code units. */
 export const MAX_CAMPAIGN_NOTES_LENGTH = 10_000;
 const campaignNotes = type("string").atMostLength(MAX_CAMPAIGN_NOTES_LENGTH);
-const utmCode = type("1 <= string <= 500");
+
+export const campaignColors = [
+  "Blue",
+  "Purple",
+  "Yellow",
+  "Pink",
+  "Orange",
+  "Green",
+] as const;
+export const campaignColor = type.enumerated(...campaignColors);
+export type CampaignColor = typeof campaignColor.infer;
+
+// A whole day, kept as UTC midnight so it shows as the same date in every
+// time zone.
+const campaignDay = utcDateString.narrow(
+  (value, ctx) =>
+    value.endsWith("T00:00:00.000Z") ||
+    ctx.mustBe("midnight UTC, like 2026-10-01T00:00:00.000Z"),
+);
+
+// Inputs check this rather than `storedCampaign`, since they are the only way
+// dates get written.
+const datesInOrder = type({
+  startDate: campaignDay,
+  endDate: campaignDay,
+}).narrow(
+  (dates, ctx) =>
+    dates.endDate >= dates.startDate ||
+    ctx.mustBe("a campaign that ends on or after the day it starts"),
+);
+
+// The edit form adds codes one at a time and refuses repeats. This stops a
+// caller sending the same code twice.
+const uniqueUtmCodes = utmCode
+  .array()
+  .narrow(
+    (codes, ctx) =>
+      new Set(codes).size === codes.length ||
+      ctx.mustBe("a list without repeated codes"),
+  );
 
 /** The shape stored at `campaigns/{campaignId}`. `campaignId` is the document id. */
 export const storedCampaign = type({
@@ -37,6 +77,10 @@ export const storedCampaign = type({
   // Which region the campaign runs in. It describes the campaign and does not
   // limit who can see or change it.
   region: userRegion,
+  // Which color the campaign is drawn in on the calendar.
+  color: campaignColor,
+  startDate: campaignDay,
+  endDate: campaignDay,
   notes: campaignNotes,
   updatedAt: utcDateString,
   utmCodes: utmCode.array(),
@@ -120,10 +164,38 @@ export const utmCodeInput = type({ campaignId, utmCode }).onUndeclaredKey(
 );
 export type UtmCodeInput = typeof utmCodeInput.infer;
 
+// The end-after-start rule lives on the inputs rather than `storedCampaign`,
+// since inputs are the only way dates get written.
 export const createCampaignInput = storedCampaign
-  .pick("name", "region")
+  .pick("name", "region", "color", "startDate", "endDate")
+  .and(datesInOrder)
   .onUndeclaredKey("reject");
 export type CreateCampaignInput = typeof createCampaignInput.infer;
+
+// Links change through `addLinkedItem` and `removeLinkedItem`, and notes
+// through `setCampaignNotes`.
+//
+// Only the fields being changed are sent, so a field the caller never touched
+// can't overwrite another editor's change. When just one date is sent, the
+// service checks it against the stored other one.
+export const updateCampaignInput = type({
+  campaignId,
+  "name?": campaignName,
+  "region?": userRegion,
+  "color?": campaignColor,
+  "startDate?": campaignDay,
+  "endDate?": campaignDay,
+  "utmCodes?": uniqueUtmCodes,
+})
+  .onUndeclaredKey("reject")
+  .narrow(
+    (input, ctx) =>
+      input.startDate === undefined ||
+      input.endDate === undefined ||
+      input.endDate >= input.startDate ||
+      ctx.mustBe("a campaign that ends on or after the day it starts"),
+  );
+export type UpdateCampaignInput = typeof updateCampaignInput.infer;
 
 export type CampaignDateRange = {
   campaignId: string;

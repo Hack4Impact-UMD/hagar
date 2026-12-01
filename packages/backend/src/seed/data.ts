@@ -19,6 +19,7 @@ import type {
   StoredView,
   UserRegion,
   UserRole,
+  CampaignColor,
 } from "@repo/common";
 import type { Rgb } from "@backend/seed/assets.ts";
 
@@ -92,6 +93,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 function daysAgo(now: Date, days: number): string {
   return new Date(now.getTime() - days * DAY_MS).toISOString();
+}
+
+// Campaign dates are whole days, stored as UTC midnight. Negative `days` is in the future.
+function utcDayAgo(now: Date, days: number): string {
+  return new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - days),
+  ).toISOString();
 }
 
 function uidOf(slug: string): string {
@@ -367,6 +375,11 @@ type EmailSpec = {
   region: UserRegion;
   /** Days before now the email went out. Mailchimp only; Virtuous reports no send time. */
   sentDaysAgo: number;
+  /**
+   * Codes shared with a campaign's own `utmCodes` are what lets the campaign
+   * find the email. `nz-impact` has none, as some real emails won't.
+   */
+  utmCodes: string[];
 };
 
 const EMAIL_SPECS: EmailSpec[] = [
@@ -375,55 +388,86 @@ const EMAIL_SPECS: EmailSpec[] = [
     name: "March Newsletter",
     region: "Australia",
     sentDaysAgo: 50,
+    utmCodes: ["au_newsletter"],
   },
   {
     slug: "au-winter",
     name: "Winter Appeal",
     region: "Australia",
     sentDaysAgo: 28,
+    utmCodes: ["au_winter_email", "au_winter_social"],
   },
   {
     slug: "au-thanks",
     name: "Volunteer Thank You",
     region: "Australia",
     sentDaysAgo: 9,
+    utmCodes: ["au_winter_email"],
   },
   {
     slug: "nz-kia-ora",
     name: "Kia Ora Newsletter",
     region: "New Zealand",
     sentDaysAgo: 45,
+    utmCodes: ["nz_matariki"],
   },
   {
     slug: "nz-matariki",
     name: "Matariki Giving Drive",
     region: "New Zealand",
     sentDaysAgo: 21,
+    utmCodes: ["nz_matariki", "nz_matariki_fb"],
   },
   {
     slug: "nz-impact",
     name: "Impact Report Announcement",
     region: "New Zealand",
     sentDaysAgo: 3,
+    utmCodes: [],
   },
   {
     slug: "us-year-end",
     name: "Year-End Giving Appeal",
     region: "US",
     sentDaysAgo: 0,
+    utmCodes: ["yeg26_email", "yeg26_social"],
   },
-  { slug: "us-gala", name: "Gala Invitation", region: "US", sentDaysAgo: 0 },
+  {
+    slug: "us-gala",
+    name: "Gala Invitation",
+    region: "US",
+    sentDaysAgo: 0,
+    utmCodes: ["yeg26_email", "gala26"],
+  },
   {
     slug: "ca-canada-day",
     name: "Canada Day Fundraiser",
     region: "Canada",
     sentDaysAgo: 0,
+    utmCodes: ["cad_summer", "canada_day"],
   },
   {
     slug: "ca-welcome",
     name: "Monthly Donor Welcome",
     region: "Canada",
     sentDaysAgo: 0,
+    utmCodes: ["cad_summer"],
+  },
+  // Linked to no campaign, but sharing `gt27` with Giving Tuesday 2027, which
+  // has no emails yet. For trying out adding emails by UTM code.
+  {
+    slug: "us-giving-tuesday",
+    name: "Giving Tuesday Kickoff",
+    region: "US",
+    sentDaysAgo: 0,
+    utmCodes: ["gt27"],
+  },
+  {
+    slug: "ca-giving-tuesday",
+    name: "Giving Tuesday Countdown",
+    region: "Canada",
+    sentDaysAgo: 0,
+    utmCodes: ["gt27", "gt27_ca"],
   },
 ];
 
@@ -461,6 +505,7 @@ function buildEmailCampaigns(
           listIDs: [],
           name: spec.name,
           contentPath,
+          utmCodes: spec.utmCodes,
           lastFetchedAt: now.toISOString(),
           notes: "",
           snapshots: [],
@@ -480,6 +525,7 @@ function buildEmailCampaigns(
         listIDs: [mailchimpListIds[index % mailchimpListIds.length]],
         name: spec.name,
         contentPath,
+        utmCodes: spec.utmCodes,
         sentAt: daysAgo(now, spec.sentDaysAgo),
         sent,
         lastFetchedAt: snapshots.at(-1)?.fetchedAt,
@@ -495,6 +541,10 @@ type CampaignSpec = {
   slug: string;
   name: string;
   region: UserRegion;
+  color: CampaignColor;
+  // Days before the seed runs. Negative means the campaign ends in the future.
+  startDaysAgo: number;
+  endDaysAgo: number;
   notes: string;
   utmCodes: string[];
   emails: string[];
@@ -506,6 +556,9 @@ const CAMPAIGN_SPECS: CampaignSpec[] = [
     slug: "year-end-us",
     name: "Year-End Giving 2026",
     region: "US",
+    color: "Blue",
+    startDaysAgo: 60,
+    endDaysAgo: -30,
     notes: "Primary US fundraising push for the end of the year.",
     utmCodes: ["yeg26_email", "yeg26_social"],
     emails: ["us-year-end", "us-gala"],
@@ -515,6 +568,9 @@ const CAMPAIGN_SPECS: CampaignSpec[] = [
     slug: "canada-summer",
     name: "Canada Summer Drive",
     region: "Canada",
+    color: "Purple",
+    startDaysAgo: 150,
+    endDaysAgo: 120,
     notes: "Tied to the Canada Day weekend.",
     utmCodes: ["cad_summer"],
     emails: ["ca-canada-day", "ca-welcome"],
@@ -524,6 +580,9 @@ const CAMPAIGN_SPECS: CampaignSpec[] = [
     slug: "au-winter",
     name: "Australia Winter Appeal",
     region: "Australia",
+    color: "Yellow",
+    startDaysAgo: 180,
+    endDaysAgo: 150,
     notes: "",
     utmCodes: ["au_winter_email"],
     emails: ["au-winter", "au-thanks"],
@@ -533,6 +592,9 @@ const CAMPAIGN_SPECS: CampaignSpec[] = [
     slug: "au-newsletter",
     name: "Australia Newsletter Series",
     region: "Australia",
+    color: "Pink",
+    startDaysAgo: 240,
+    endDaysAgo: -120,
     notes: "Monthly newsletter, run by the regional team.",
     utmCodes: [],
     emails: ["au-march"],
@@ -542,10 +604,25 @@ const CAMPAIGN_SPECS: CampaignSpec[] = [
     slug: "nz-matariki",
     name: "Matariki Giving Drive",
     region: "New Zealand",
+    color: "Orange",
+    startDaysAgo: 170,
+    endDaysAgo: 140,
     notes: "Runs around the Matariki holiday.",
     utmCodes: ["nz_matariki", "nz_matariki_fb"],
     emails: ["nz-matariki", "nz-kia-ora", "nz-impact"],
     updatedDaysAgo: 4,
+  },
+  {
+    slug: "giving-tuesday-us",
+    name: "Giving Tuesday 2027",
+    region: "US",
+    color: "Green",
+    startDaysAgo: -20,
+    endDaysAgo: -50,
+    notes: "Planned ahead of the season; nothing has gone out yet.",
+    utmCodes: ["gt27"],
+    emails: [],
+    updatedDaysAgo: 1,
   },
 ];
 
@@ -555,6 +632,9 @@ function buildCampaigns(now: Date, emailCampaigns: SeedEmailCampaign[]) {
     record: storedCampaign.assert({
       name: spec.name,
       region: spec.region,
+      color: spec.color,
+      startDate: utcDayAgo(now, spec.startDaysAgo),
+      endDate: utcDayAgo(now, spec.endDaysAgo),
       notes: spec.notes,
       updatedAt: daysAgo(now, spec.updatedDaysAgo),
       utmCodes: spec.utmCodes,

@@ -1,4 +1,4 @@
-import type { Campaign, CampaignDateRange } from "@repo/common";
+import type { Campaign } from "@repo/common";
 import { describe, expect, it } from "vitest";
 import type {
   CampaignFilters,
@@ -13,11 +13,16 @@ import {
   toCampaignRows,
 } from "@frontend/lib/campaign-list.ts";
 import { formatDateRange } from "@frontend/lib/listFilters.ts";
+import { localDay } from "@frontend/lib/campaign-dates.ts";
 
 const NOW = new Date("2026-06-15T12:00:00.000Z");
+const TODAY = localDay(NOW);
 
-function daysAgo(days: number): string {
-  return new Date(NOW.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
+/** A campaign date `offset` days from the viewer's today, at UTC midnight. */
+function day(offset: number): string {
+  const date = new Date(`${TODAY}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString();
 }
 
 function campaign(overrides: Partial<Campaign> = {}): Campaign {
@@ -25,6 +30,9 @@ function campaign(overrides: Partial<Campaign> = {}): Campaign {
     campaignId: "c1",
     name: "Year-End Giving Appeal",
     region: "US",
+    color: "Blue",
+    startDate: day(-10),
+    endDate: day(10),
     notes: "",
     updatedAt: NOW.toISOString(),
     utmCodes: [],
@@ -33,30 +41,35 @@ function campaign(overrides: Partial<Campaign> = {}): Campaign {
   };
 }
 
-function range(
+function dated(
   campaignId: string,
-  startDaysAgo: number,
-  endDaysAgo: number,
-): CampaignDateRange {
-  return {
+  start: number,
+  end: number,
+  overrides: Partial<Campaign> = {},
+): Campaign {
+  return campaign({
     campaignId,
-    startDate: daysAgo(startDaysAgo),
-    endDate: daysAgo(endDaysAgo),
-  };
+    startDate: day(start),
+    endDate: day(end),
+    ...overrides,
+  });
 }
 
 describe("campaignStatus", () => {
-  it("is Draft with no dated emails", () => {
-    expect(campaignStatus(undefined, NOW)).toBe("Draft");
+  const status = (start: number, end: number) =>
+    campaignStatus({ startDate: day(start), endDate: day(end) }, TODAY);
+
+  it("is Not Started until the start day", () => {
+    expect(status(1, 10)).toBe("Not Started");
   });
 
-  it("is Active up to and including 14 days after the last email", () => {
-    expect(campaignStatus(range("c1", 30, 0), NOW)).toBe("Active");
-    expect(campaignStatus(range("c1", 30, 14), NOW)).toBe("Active");
+  it("is Active from the start day through the end day", () => {
+    expect(status(0, 10)).toBe("Active");
+    expect(status(-10, 0)).toBe("Active");
   });
 
-  it("is Ended once the last email is more than 14 days old", () => {
-    expect(campaignStatus(range("c1", 30, 15), NOW)).toBe("Ended");
+  it("is Ended the day after the end day", () => {
+    expect(status(-10, -1)).toBe("Ended");
   });
 });
 
@@ -65,30 +78,29 @@ describe("formatDateRange", () => {
     formatDateRange({ startDate, endDate }, "UTC");
 
   it("writes the year once when both ends share it", () => {
-    expect(format("2026-10-02T09:00:00.000Z", "2026-12-15T09:00:00.000Z")).toBe(
+    expect(format("2026-10-02T00:00:00.000Z", "2026-12-15T00:00:00.000Z")).toBe(
       "Oct 2 – Dec 15, 2026",
     );
   });
 
   it("writes both years when the range crosses into a new year", () => {
-    expect(format("2025-12-20T09:00:00.000Z", "2026-01-05T09:00:00.000Z")).toBe(
+    expect(format("2025-12-20T00:00:00.000Z", "2026-01-05T00:00:00.000Z")).toBe(
       "Dec 20, 2025 – Jan 5, 2026",
     );
   });
 
-  it("writes a single date when every email went out the same day", () => {
-    expect(format("2026-10-02T09:00:00.000Z", "2026-10-02T17:00:00.000Z")).toBe(
+  it("writes a single date for a one-day campaign", () => {
+    expect(format("2026-10-02T00:00:00.000Z", "2026-10-02T00:00:00.000Z")).toBe(
       "Oct 2, 2026",
     );
   });
 
   it("uses the given time zone to decide the day", () => {
-    const lateEvening = {
-      campaignId: "c1",
-      startDate: "2026-10-03T02:00:00.000Z",
-      endDate: "2026-10-03T02:00:00.000Z",
+    const midnightUtc = {
+      startDate: "2026-10-03T00:00:00.000Z",
+      endDate: "2026-10-03T00:00:00.000Z",
     };
-    expect(formatDateRange(lateEvening, "America/New_York")).toBe(
+    expect(formatDateRange(midnightUtc, "America/New_York")).toBe(
       "Oct 2, 2026",
     );
   });
@@ -110,34 +122,17 @@ describe("campaignChannels", () => {
   });
 });
 
-describe("toCampaignRows", () => {
-  it("joins each campaign to its own date range", () => {
-    const rows = toCampaignRows(
-      [campaign({ campaignId: "a" }), campaign({ campaignId: "b" })],
-      [range("b", 40, 30)],
-      NOW,
-    );
-    expect(rows.map((row) => [row.range?.campaignId, row.status])).toEqual([
-      [undefined, "Draft"],
-      ["b", "Ended"],
-    ]);
-  });
-});
-
 describe("filterCampaigns", () => {
   const rows = toCampaignRows(
     [
-      campaign({
-        campaignId: "active",
+      dated("active", -20, 5, {
         name: "Year-End Giving Appeal",
-        region: "US",
         linkedItems: [{ type: "EMAIL", id: "e1" }],
       }),
-      campaign({ campaignId: "ended", name: "Spring Gala", region: "Canada" }),
-      campaign({ campaignId: "old", name: "Last Year Drive", region: "US" }),
-      campaign({ campaignId: "draft", name: "Giving Tuesday", region: "US" }),
+      dated("ended", -60, -45, { name: "Spring Gala", region: "Canada" }),
+      dated("old", -400, -380, { name: "Last Year Drive" }),
+      dated("upcoming", 10, 40, { name: "Giving Tuesday" }),
     ],
-    [range("active", 20, 2), range("ended", 60, 45), range("old", 400, 380)],
     NOW,
   );
 
@@ -147,26 +142,39 @@ describe("filterCampaigns", () => {
     );
 
   it("keeps everything with no filters", () => {
-    expect(ids({})).toEqual(["active", "ended", "old", "draft"]);
+    expect(ids({})).toEqual(["active", "ended", "old", "upcoming"]);
   });
 
   it("matches names containing the search, ignoring case and outer spaces", () => {
-    expect(ids({ search: "  GIVING " })).toEqual(["active", "draft"]);
+    expect(ids({ search: "  GIVING " })).toEqual(["active", "upcoming"]);
   });
 
-  it("matches campaigns that ran at any point in the date window", () => {
+  it("matches campaigns that run at any point in the date window", () => {
     expect(ids({ date: "LAST_30_DAYS" })).toEqual(["active"]);
-    // "ended" started before the window but its last email is inside it.
+    // "ended" started before the window but runs into it.
     expect(ids({ date: "LAST_90_DAYS" })).toEqual(["active", "ended"]);
   });
 
-  it("shows Drafts only under All time", () => {
-    expect(ids({ date: "THIS_YEAR" })).not.toContain("draft");
-    expect(ids({ date: "ALL_TIME" })).toContain("draft");
+  it("leaves campaigns that haven't started out of windows ending now", () => {
+    expect(ids({ date: "THIS_YEAR" })).not.toContain("upcoming");
+  });
+
+  it("counts a campaign's first day in full for a custom range", () => {
+    const from = day(-50).slice(0, 10);
+    expect(ids({ date: { from, to: day(-20).slice(0, 10) } })).toEqual([
+      "active",
+      "ended",
+    ]);
+    expect(ids({ date: { from, to: day(-21).slice(0, 10) } })).toEqual([
+      "ended",
+    ]);
   });
 
   it("matches any of the chosen statuses", () => {
-    expect(ids({ statuses: ["Active", "Draft"] })).toEqual(["active", "draft"]);
+    expect(ids({ statuses: ["Active", "Not Started"] })).toEqual([
+      "active",
+      "upcoming",
+    ]);
   });
 
   it("matches any of the chosen regions", () => {
@@ -180,67 +188,38 @@ describe("filterCampaigns", () => {
   it("requires every filter to match at once", () => {
     expect(ids({ search: "giving", statuses: ["Ended"] })).toEqual([]);
   });
-
-  it("matches campaigns that ran at any point in a custom range, end day included", () => {
-    // Ranges are local calendar days, so the expected days are worked out in
-    // local time to keep the test right in any time zone.
-    const localDay = (iso: string) => {
-      const date = new Date(iso);
-      const month = String(date.getMonth() + 1).padStart(2, "0");
-      const day = String(date.getDate()).padStart(2, "0");
-      return `${date.getFullYear()}-${month}-${day}`;
-    };
-    // Inside "ended" (60 to 45 days ago), and before "active" (20 to 2) starts.
-    const from = localDay(daysAgo(50));
-    expect(ids({ date: { from, to: localDay(daysAgo(20)) } })).toEqual([
-      "active",
-      "ended",
-    ]);
-    expect(ids({ date: { from, to: localDay(daysAgo(21)) } })).toEqual([
-      "ended",
-    ]);
-  });
 });
 
 describe("sortCampaigns", () => {
   const rows: CampaignRow[] = toCampaignRows(
     [
-      campaign({ campaignId: "draft-b", name: "B draft" }),
-      campaign({ campaignId: "older", name: "Older" }),
-      campaign({ campaignId: "draft-a", name: "A draft" }),
-      campaign({ campaignId: "newer", name: "Newer" }),
+      dated("older", -90, -60, { name: "Older" }),
+      dated("upcoming", 5, 20, { name: "Upcoming" }),
+      dated("newer", -30, -1, { name: "Newer" }),
     ],
-    [range("older", 90, 60), range("newer", 30, 1)],
     NOW,
   );
   const ids = (sorted: CampaignRow[]) =>
     sorted.map((row) => row.campaign.campaignId);
 
-  it("puts the most recent campaign first by default, Drafts last", () => {
-    expect(ids(sortCampaigns(rows))).toEqual([
-      "newer",
-      "older",
-      "draft-a",
-      "draft-b",
-    ]);
+  it("puts the latest end date first by default", () => {
+    expect(ids(sortCampaigns(rows))).toEqual(["upcoming", "newer", "older"]);
   });
 
-  it("keeps Drafts last when sorting oldest first", () => {
+  it("puts the earliest end date first when ascending", () => {
     expect(ids(sortCampaigns(rows, "asc"))).toEqual([
       "older",
       "newer",
-      "draft-a",
-      "draft-b",
+      "upcoming",
     ]);
   });
 
   it("breaks ties on the same end date by name", () => {
     const tied = toCampaignRows(
       [
-        campaign({ campaignId: "z", name: "Zeta" }),
-        campaign({ campaignId: "a", name: "Alpha" }),
+        dated("z", -10, -5, { name: "Zeta" }),
+        dated("a", -20, -5, { name: "Alpha" }),
       ],
-      [range("z", 10, 5), range("a", 20, 5)],
       NOW,
     );
     expect(ids(sortCampaigns(tied))).toEqual(["a", "z"]);
@@ -248,6 +227,6 @@ describe("sortCampaigns", () => {
 
   it("does not reorder the list it was given", () => {
     sortCampaigns(rows);
-    expect(ids(rows)).toEqual(["draft-b", "older", "draft-a", "newer"]);
+    expect(ids(rows)).toEqual(["older", "upcoming", "newer"]);
   });
 });
