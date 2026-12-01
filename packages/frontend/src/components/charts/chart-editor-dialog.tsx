@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { chartWidth, userRegions } from "@repo/common";
 import type {
+  ChartData,
   ChartDefinition,
   ChartWidth,
   ChartId,
@@ -15,10 +16,11 @@ import {
   MagnifyingGlassIcon,
   XIcon,
 } from "@phosphor-icons/react";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Area, AreaChart, CartesianGrid, XAxis } from "recharts";
 import { useEffect, useId, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { Button } from "@frontend/components/ui/button.tsx";
 import { Calendar } from "@frontend/components/ui/calendar.tsx";
 import {
@@ -177,7 +179,6 @@ const RADIO =
   "border-primary data-checked:bg-transparent [&_[data-slot=radio-group-indicator]>span]:bg-primary";
 
 function AddAnalyticStep({ onNext }: { onNext: (chartId: ChartId) => void }) {
-  const [picked, setPicked] = useState<ChartId>();
   const [search, setSearch] = useState("");
   const [channels, setChannels] = useState<Channel[]>([]);
   const rows = CHART_IDS.filter(
@@ -191,7 +192,7 @@ function AddAnalyticStep({ onNext }: { onNext: (chartId: ChartId) => void }) {
 
   return (
     <>
-      <EditorHeader title="Add New Analytic" />
+      <EditorHeader title="Select Analytic Type" />
       <div className={`${BODY} pt-6`}>
         <div className="flex items-center gap-3">
           <div className="relative flex-1">
@@ -220,18 +221,16 @@ function AddAnalyticStep({ onNext }: { onNext: (chartId: ChartId) => void }) {
             No analytics match your filters
           </p>
         ) : (
-          <RadioGroup
-            aria-label="Analytic"
-            value={picked ?? ""}
-            onValueChange={(next) => setPicked(next as ChartId)}
-            className="flex flex-col gap-0 rounded-md border"
-          >
+          // picking a row goes straight to the next step, so there's no
+          // separate selected state or confirm button
+          <div className="flex flex-col overflow-hidden rounded-md border">
             {rows.map((chartId) => (
-              <label
+              <button
                 key={chartId}
-                className="flex cursor-pointer items-center gap-5 border-b px-6 py-5 last:border-b-0"
+                type="button"
+                onClick={() => onNext(chartId)}
+                className="flex cursor-pointer items-center gap-5 border-b px-6 py-5 text-left transition-colors last:border-b-0 hover:bg-primary/5 focus-visible:bg-primary/5 focus-visible:outline-none"
               >
-                <RadioGroupItem value={chartId} className={RADIO} />
                 <span className="flex flex-1 flex-col gap-1">
                   <span className="text-base">
                     {CHART_TYPES[chartId].label}
@@ -243,24 +242,14 @@ function AddAnalyticStep({ onNext }: { onNext: (chartId: ChartId) => void }) {
                 <span className="rounded-full border px-2 py-0.5 text-sm">
                   {CHANNEL_LABELS[CHART_TYPES[chartId].channel]}
                 </span>
-              </label>
+              </button>
             ))}
-          </RadioGroup>
+          </div>
         )}
       </div>
 
       <DialogFooter className={FOOTER}>
         <CancelButton />
-        <Button
-          type="button"
-          disabled={!picked}
-          className="w-34"
-          onClick={() => {
-            if (picked) onNext(picked);
-          }}
-        >
-          Next
-        </Button>
       </DialogFooter>
     </>
   );
@@ -327,6 +316,23 @@ function ChartEditorForm({
     (lists.data?.some((list) => list.emailListId === pickedList) ?? false);
   const canSave =
     chart !== undefined && dates.inOrder && emailConfirmed && listConfirmed;
+  // the preview reads the real numbers for whatever the form describes so far.
+  // title and color don't change them, so they're left out of the request or
+  // every keystroke in the title would refetch
+  const dataChart = formToChart({
+    chartId: form.chartId,
+    title: "Preview",
+    values: form.values,
+  });
+  const previewReady =
+    dataChart !== undefined && dates.inOrder && emailConfirmed && listConfirmed;
+  const preview = useQuery(
+    trpc.charts.data.queryOptions(
+      previewReady ? { chart: dataChart } : skipToken,
+      // keep the last chart on screen while the next one loads
+      { placeholderData: keepPreviousData },
+    ),
+  );
   const setValue = (key: ParamKey, value: unknown) =>
     setForm((current) => ({
       ...current,
@@ -467,6 +473,8 @@ function ChartEditorForm({
             }
             overTime={startKey !== undefined}
             width={chartWidth({ chartId: form.chartId })}
+            ready={previewReady}
+            query={preview}
           />
         </aside>
       </div>
@@ -716,7 +724,6 @@ function RelativeInput({
 }
 
 const showDate = (date: UtcDateString) => format(new Date(date), "MMM d, yyyy");
-
 function EmailPicker({
   query,
   sentFrom,
@@ -1126,17 +1133,6 @@ function HexInput({
   );
 }
 
-// placeholder numbers until the preview loads real chart data
-const TEMPLATE_SERIES = [
-  { at: "Jun", value: 820 },
-  { at: "Jul", value: 932 },
-  { at: "Aug", value: 901 },
-  { at: "Sep", value: 1034 },
-  { at: "Oct", value: 1190 },
-  { at: "Nov", value: 1248 },
-];
-const TEMPLATE_VALUE = 1248;
-
 // a single number fills the same box as a chart, so switching chart types
 // doesn't resize the card. aspect-auto drops ChartContainer's default 16:9
 const PREVIEW_PLOT = "min-h-0 w-full flex-1 aspect-auto";
@@ -1156,16 +1152,125 @@ function ChartPreview({
   caption,
   overTime,
   width,
+  ready,
+  query,
 }: {
   title: string;
   color: string;
   caption: string;
   overTime: boolean;
   width: ChartWidth;
+  // false until the form has enough chosen to ask for numbers
+  ready: boolean;
+  query: {
+    data?: ChartData;
+    isPending: boolean;
+    isError: boolean;
+    isFetching: boolean;
+    refetch: () => unknown;
+  };
 }) {
   const config = {
     value: { label: caption, color },
   } satisfies ChartConfig;
+  const { data } = query;
+  // a stale result of the other shape can't be drawn, so it counts as loading
+  // points are plotted by their time, not as evenly spaced labels, since
+  // snapshots are saved only when the numbers change and so are unevenly spaced
+  const series =
+    data?.type === "SERIES"
+      ? data.points.map((point) => ({
+          time: new Date(point.at).getTime(),
+          value: point.value,
+        }))
+      : undefined;
+  const value = data?.type === "VALUE" ? data.value : undefined;
+
+  let body: ReactNode;
+  if (!ready) {
+    body = <PreviewMessage>Finish the settings to preview.</PreviewMessage>;
+  } else if (query.isError) {
+    body = (
+      <PreviewMessage>
+        <span role="alert" className="text-destructive">
+          Couldn&apos;t load this data.
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void query.refetch()}
+        >
+          Retry
+        </Button>
+      </PreviewMessage>
+    );
+  } else if (overTime ? series === undefined : data?.type !== "VALUE") {
+    body = <Skeleton className={PREVIEW_PLOT} aria-busy="true" />;
+  } else if (overTime ? series?.length === 0 : value === null) {
+    body = <PreviewMessage>No data for these dates.</PreviewMessage>;
+  } else if (overTime) {
+    body = (
+      <ChartContainer config={config} className={PREVIEW_PLOT}>
+        <AreaChart data={series} margin={{ left: 0, right: 8 }}>
+          {/* a fill that fades out keeps the orange to the line */}
+          <defs>
+            <linearGradient id="preview-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop
+                offset="0%"
+                stopColor="var(--color-value)"
+                stopOpacity={0.2}
+              />
+              <stop
+                offset="100%"
+                stopColor="var(--color-value)"
+                stopOpacity={0}
+              />
+            </linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} />
+          <XAxis
+            dataKey="time"
+            type="number"
+            scale="time"
+            domain={["dataMin", "dataMax"]}
+            tickLine={false}
+            axisLine={false}
+            minTickGap={32}
+            tickFormatter={(time: number) => format(time, "MMM d")}
+          />
+          <ChartTooltip
+            content={
+              <ChartTooltipContent
+                labelFormatter={(time) => format(Number(time), "MMM d, yyyy")}
+              />
+            }
+          />
+          <Area
+            dataKey="value"
+            type="monotone"
+            stroke="var(--color-value)"
+            strokeWidth={2}
+            fill="url(#preview-fill)"
+          />
+        </AreaChart>
+      </ChartContainer>
+    );
+  } else {
+    body = (
+      <div
+        className={cn(
+          PREVIEW_PLOT,
+          "flex flex-col items-center justify-center gap-2",
+        )}
+      >
+        <span className="text-6xl font-semibold" style={{ color }}>
+          {value?.toLocaleString()}
+        </span>
+        <span className="text-sm text-muted-foreground">{caption}</span>
+      </div>
+    );
+  }
 
   return (
     <section
@@ -1182,49 +1287,28 @@ function ChartPreview({
       >
         {title || "Untitled"}
       </span>
-      {overTime ? (
-        <ChartContainer config={config} className={PREVIEW_PLOT}>
-          <AreaChart data={TEMPLATE_SERIES} margin={{ left: 0, right: 8 }}>
-            {/* a fill that fades out keeps the orange to the line */}
-            <defs>
-              <linearGradient id="preview-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop
-                  offset="0%"
-                  stopColor="var(--color-value)"
-                  stopOpacity={0.2}
-                />
-                <stop
-                  offset="100%"
-                  stopColor="var(--color-value)"
-                  stopOpacity={0}
-                />
-              </linearGradient>
-            </defs>
-            <CartesianGrid vertical={false} />
-            <XAxis dataKey="at" tickLine={false} axisLine={false} />
-            <ChartTooltip content={<ChartTooltipContent />} />
-            <Area
-              dataKey="value"
-              type="monotone"
-              stroke="var(--color-value)"
-              strokeWidth={2}
-              fill="url(#preview-fill)"
-            />
-          </AreaChart>
-        </ChartContainer>
-      ) : (
-        <div
-          className={cn(
-            PREVIEW_PLOT,
-            "flex flex-col items-center justify-center gap-2",
-          )}
-        >
-          <span className="text-6xl font-semibold" style={{ color }}>
-            {TEMPLATE_VALUE.toLocaleString()}
-          </span>
-          <span className="text-sm text-muted-foreground">{caption}</span>
-        </div>
-      )}
+      {/* dims while new numbers load, so a change is seen to take effect */}
+      <div
+        className={cn(
+          "flex min-h-0 flex-1 flex-col transition-opacity",
+          ready && query.isFetching && "opacity-50",
+        )}
+      >
+        {body}
+      </div>
     </section>
+  );
+}
+
+function PreviewMessage({ children }: { children: ReactNode }) {
+  return (
+    <div
+      className={cn(
+        PREVIEW_PLOT,
+        "flex flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground",
+      )}
+    >
+      {children}
+    </div>
   );
 }
