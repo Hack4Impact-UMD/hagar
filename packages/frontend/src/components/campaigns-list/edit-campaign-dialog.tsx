@@ -250,7 +250,9 @@ function EditCampaignBody({
 
     // Adding a code links everything that carries it. They are pending links
     // like any other, so they can be unlinked before Save.
-    const added = patch.utmCodes.filter((code) => !form.utmCodes.includes(code));
+    const added = patch.utmCodes.filter(
+      (code) => !form.utmCodes.includes(code),
+    );
     const matches = linksForUtmCodes(emails.data ?? [], added).filter(
       (item) => !linked.some((other) => isSameLinkedItem(other, item)),
     );

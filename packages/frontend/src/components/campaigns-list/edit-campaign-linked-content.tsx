@@ -16,7 +16,10 @@ import type {
   LinkedContent,
   LinkedContentFilters,
 } from "@frontend/lib/campaign-linked-content.ts";
-import { describeLinkedItems, searchUnlinked } from "@frontend/lib/campaign-linked-content.ts";
+import {
+  describeLinkedItems,
+  searchUnlinked,
+} from "@frontend/lib/campaign-linked-content.ts";
 import { CHANNEL_LABELS, channels } from "@frontend/lib/campaign-list.ts";
 import { trpc } from "@frontend/lib/trpc.ts";
 
