@@ -201,8 +201,8 @@ function UnreadableNotes({ markdown }: { markdown: string }) {
 const BLOCK_TYPES = [
   { value: "paragraph", label: "Paragraph" },
   { value: "heading", label: "Heading" },
-  { value: "bullet", label: "Bulleted List" },
-  { value: "number", label: "Numbered List" },
+  { value: "bullet", label: "Bulleted list" },
+  { value: "number", label: "Numbered list" },
   { value: "check", label: "Checklist" },
 ] as const;
 type BlockTypeChoice = (typeof BLOCK_TYPES)[number]["value"];
@@ -246,7 +246,7 @@ function BlockTypeMenu() {
         className="border-primary text-primary ml-2 flex h-[1.375rem] cursor-pointer items-center gap-1 rounded-md border bg-background px-2 text-sm"
       >
         {BLOCK_TYPES.find((type) => type.value === current)?.label ??
-          "Block Type"}
+          "Block type"}
         <CaretDownIcon aria-hidden weight="fill" className="size-3" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">

@@ -216,7 +216,7 @@ function PageHeader() {
         data-testid="reports-history"
         className="text-[2.1875rem] leading-[normal] font-bold"
       >
-        Report History
+        Report history
       </h1>
       <p className="text-[1.5rem] leading-[normal] text-muted-foreground">
         View and download previously generated reports.
@@ -224,7 +224,7 @@ function PageHeader() {
       <Button size="sm" className="mt-2 rounded-[0.375rem]" asChild>
         <Link to="/reports/preview">
           <FileTextIcon />
-          Preview Reports
+          Preview reports
         </Link>
       </Button>
     </header>

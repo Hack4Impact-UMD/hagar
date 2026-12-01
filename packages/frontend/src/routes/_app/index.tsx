@@ -1,14 +1,19 @@
-import { canEditView, canShareView, chartWidth } from "@repo/common";
+import {
+  canDeleteView,
+  canEditView,
+  canShareView,
+  chartWidth,
+} from "@repo/common";
 import type { View } from "@repo/common";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { NewViewDialog } from "@frontend/components/home/NewViewDialog.tsx";
-import {
-  SlidingText,
-  ViewPicker,
-} from "@frontend/components/home/ViewPicker.tsx";
+import { DeleteViewDialog } from "@frontend/components/home/DeleteViewDialog.tsx";
+import { SlidingText } from "@frontend/components/home/SlidingText.tsx";
+import { ViewAuthor } from "@frontend/components/home/ViewAuthor.tsx";
+import { ViewPicker } from "@frontend/components/home/ViewPicker.tsx";
 import { ViewEditor } from "@frontend/components/home/ViewEditor.tsx";
 import {
   AddAnalyticCard,
@@ -17,11 +22,16 @@ import {
 import { Button } from "@frontend/components/ui/button.tsx";
 import { Separator } from "@frontend/components/ui/separator.tsx";
 import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@frontend/components/ui/tooltip.tsx";
 import { pageTitle } from "@frontend/lib/pageTitle.ts";
 import { errorCode, trpc } from "@frontend/lib/trpc.ts";
 
 export const Route = createFileRoute("/_app/")({
-  head: () => pageTitle("Homepage"),
+  head: () => pageTitle("Home"),
   validateSearch: (search: Record<string, unknown>): { view?: string } => ({
     view: typeof search.view === "string" ? search.view : undefined,
   }),
@@ -177,6 +187,7 @@ function HomeContent({
       <ViewEditor
         view={editing}
         canShare={me.data !== undefined && canShareView(me.data, editing)}
+        canDelete={me.data !== undefined && canDeleteView(me.data, editing)}
         onExit={() => setEditing(null)}
         onNotice={onNotice}
       />
@@ -193,23 +204,124 @@ function HomeContent({
       <ViewPicker
         views={views.data}
         selectedId={selected.viewId}
+        user={me.data}
         onSelect={(viewId) => {
           onNotice(null);
           void navigate({ search: { view: viewId } });
         }}
         onNewView={openNewView}
       />
-      {canEdit && (
-        <Button
-          disabled={startingEdit}
-          size="toolbar"
-          onClick={() => void startCustomizing(selected.viewId)}
-          className="w-37"
-        >
-          {startingEdit ? "Opening…" : "Customize View"}
-        </Button>
-      )}
+      <CustomizeButton
+        // Until the profile loads, nobody is told they lack permission.
+        allowed={canEdit}
+        permissionKnown={me.data !== undefined}
+        opening={startingEdit}
+        onClick={() => void startCustomizing(selected.viewId)}
+      />
+      {/* Deleting is otherwise done while customizing, which someone who can
+          delete a view but not edit it, like a Global Admin on another
+          person's view, can't do. */}
+      {!canEdit &&
+        me.data !== undefined &&
+        canDeleteView(me.data, selected) && (
+          <DeleteViewButton
+            view={selected}
+            onDeleted={() => onNotice(`Deleted ${selected.name}.`)}
+          />
+        )}
     </>,
+  );
+}
+
+function DeleteViewButton({
+  view,
+  onDeleted,
+}: {
+  view: View;
+  onDeleted: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+
+  return (
+    <>
+      <Button
+        ref={button}
+        variant="danger"
+        size="toolbar"
+        onClick={() => setOpen(true)}
+        className="w-29.25"
+      >
+        Delete view
+      </Button>
+      <DeleteViewDialog
+        view={view}
+        open={open}
+        onOpenChange={setOpen}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          button.current?.focus();
+        }}
+        onDeleted={onDeleted}
+      />
+    </>
+  );
+}
+
+/**
+ * Always shown, so people can see customizing exists. Without permission it is
+ * grayed out and says why on hover or focus.
+ */
+function CustomizeButton({
+  allowed,
+  permissionKnown,
+  opening,
+  onClick,
+}: {
+  allowed: boolean;
+  permissionKnown: boolean;
+  opening: boolean;
+  onClick: () => void;
+}) {
+  if (allowed) {
+    return (
+      <Button
+        disabled={opening}
+        size="toolbar"
+        onClick={onClick}
+        className="w-37"
+      >
+        {opening ? "Opening…" : "Customize view"}
+      </Button>
+    );
+  }
+
+  if (!permissionKnown) {
+    return (
+      <Button disabled size="toolbar" className="w-37">
+        Customize view
+      </Button>
+    );
+  }
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          size="toolbar"
+          aria-disabled="true"
+          // Unlike `disabled`, this keeps the button hoverable and focusable,
+          // which the tooltip needs. The look and the missing click are added by
+          // hand to match.
+          className="w-37 cursor-not-allowed opacity-50 hover:bg-primary"
+        >
+          Customize view
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={6}>
+        You don&apos;t have permission to edit this view.
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -220,27 +332,18 @@ function PageHeader({
   view: View | undefined;
   children?: ReactNode;
 }) {
-  const subtitle =
-    view?.charts.length === 0
-      ? "Add an analytic to get started"
-      : `Showing ${view?.charts.length} analytics in ${view?.name} view.`;
-
   return (
     // A name up to the length limit would otherwise wrap or run off the page,
-    // so the title and subtitle stay on one line and slide on hover.
+    // so the title stays on one line and slides on hover.
     <header className="flex flex-col gap-3">
       <h1
         data-testid="homepage"
         className="group/slide text-[2.1875rem] leading-none font-semibold"
       >
-        <SlidingText>{view?.name ?? "Dashboards"}</SlidingText>
+        <SlidingText>{view?.name ?? "Home"}</SlidingText>
       </h1>
       <div className="flex min-h-8 items-center justify-between gap-4">
-        {view && (
-          <p className="group/slide min-w-0 flex-1 text-2xl leading-none font-medium text-muted-foreground">
-            <SlidingText>{subtitle}</SlidingText>
-          </p>
-        )}
+        {view && <ViewAuthor uid={view.authorUid} />}
         {children && (
           <div className="ml-auto flex shrink-0 items-center gap-2.5">
             {children}

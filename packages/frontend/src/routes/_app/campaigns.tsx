@@ -119,7 +119,7 @@ function Campaigns() {
         data-testid="campaigns"
         className="shrink-0 text-[2.1875rem] leading-[normal] font-bold text-black"
       >
-        Campaign List
+        Campaign list
       </h1>
       <div className="flex shrink-0 flex-col gap-12.5">
         <div className="flex flex-wrap items-center justify-between gap-3">

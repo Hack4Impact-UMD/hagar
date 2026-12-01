@@ -32,7 +32,7 @@ import { trpc } from "@frontend/lib/trpc.ts";
 // Widths only take effect because the table uses `table-fixed`.
 const COLUMNS = [
   { label: "Photo", width: "w-[7%]" },
-  { label: "Full Name", width: "w-[19%]" },
+  { label: "Full name", width: "w-[19%]" },
   { label: "Email", width: "w-[22%]" },
   { label: "Role", width: "w-[18%]" },
   { label: "Region", width: "w-[21%]" },

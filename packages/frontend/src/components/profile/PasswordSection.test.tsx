@@ -30,7 +30,7 @@ function renderSection() {
       <Harness />
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Change Password" }));
+  fireEvent.click(screen.getByRole("button", { name: "Change password" }));
 }
 
 const field = (testId: string) => screen.getByTestId(testId);
@@ -243,7 +243,7 @@ describe("saving", () => {
   it("needs a verified old password and matching new ones", async () => {
     isCurrentPassword.mockResolvedValue(true);
     renderSection();
-    const save = screen.getByRole("button", { name: "Save Password" });
+    const save = screen.getByRole("button", { name: "Save password" });
     expect(save).toBeDisabled();
 
     type("newPassword", "new password");
@@ -262,7 +262,7 @@ describe("saving", () => {
     changePassword.mockResolvedValue();
     await fillValidForm();
 
-    fireEvent.click(screen.getByRole("button", { name: "Save Password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save password" }));
     await settle(0);
 
     expect(changePassword).toHaveBeenCalledWith({
@@ -270,7 +270,7 @@ describe("saving", () => {
       newPassword: "new password",
     });
     expect(
-      screen.getByRole("button", { name: "Change Password" }),
+      screen.getByRole("button", { name: "Change password" }),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("oldPassword")).not.toBeInTheDocument();
   });
@@ -279,7 +279,7 @@ describe("saving", () => {
     changePassword.mockRejectedValue(new Error("offline"));
     await fillValidForm();
 
-    fireEvent.click(screen.getByRole("button", { name: "Save Password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save password" }));
     await settle(0);
 
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -293,7 +293,7 @@ describe("saving", () => {
     type("newPassword", "something");
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    fireEvent.click(screen.getByRole("button", { name: "Change Password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
 
     expect(field("newPassword")).toHaveValue("");
   });
@@ -350,7 +350,7 @@ describe("forgot password", () => {
     await settle(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    fireEvent.click(screen.getByRole("button", { name: "Change Password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
 
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });

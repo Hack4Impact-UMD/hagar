@@ -1,5 +1,5 @@
 ﻿import type { ActiveUserProfile, StoredView, UserRole } from "@repo/common";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chart } from "@backend/testing/charts.ts";
 import { fakeFirestore } from "@backend/testing/fakeFirestore.ts";
 import {
@@ -8,6 +8,7 @@ import {
   assertCanShareView,
   copyView,
   createView,
+  deleteView,
   getView,
   listViews,
   setViewShareOption,
@@ -15,6 +16,13 @@ import {
   updateView,
   viewNotFound,
 } from "@backend/services/views.ts";
+
+const storage = vi.hoisted(() => ({
+  deleteFiles: vi.fn<(options: { prefix: string }) => Promise<void>>(),
+}));
+vi.mock("firebase-admin/storage", () => ({
+  getStorage: () => ({ bucket: () => ({ deleteFiles: storage.deleteFiles }) }),
+}));
 
 const NOW = "2024-06-01T00:00:00.000Z";
 
@@ -84,8 +92,14 @@ function freezeTime() {
   vi.setSystemTime(new Date(NOW));
 }
 
+beforeEach(() => {
+  storage.deleteFiles.mockResolvedValue();
+});
+
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
+  storage.deleteFiles.mockReset();
 });
 
 describe("toView", () => {
@@ -637,6 +651,114 @@ describe("updateView", () => {
 
     expect(doc("views", "mineShared")).toEqual(VIEWS.mineShared);
     expect(doc("views", "theirsEdit")).toEqual(VIEWS.theirsEdit);
+  });
+});
+
+describe("deleteView", () => {
+  it("removes the view and leaves the others", async () => {
+    const { db, doc } = seeded();
+
+    await deleteView(db, owner, { viewId: "mineShared" });
+
+    expect(doc("views", "mineShared")).toBeUndefined();
+    expect(doc("views", "minePrivate")).toEqual(VIEWS.minePrivate);
+    expect(doc("views", "theirsEdit")).toEqual(VIEWS.theirsEdit);
+  });
+
+  it("lets an author who is a Viewer delete their own view", async () => {
+    const { db, doc } = seeded();
+
+    await deleteView(db, ownerAsViewer, { viewId: "minePrivate" });
+
+    expect(doc("views", "minePrivate")).toBeUndefined();
+  });
+
+  it("forbids anyone but the author, even on a view shared as ANYONE_EDIT", async () => {
+    const { db, doc } = seeded();
+
+    await expect(
+      deleteView(db, owner, { viewId: "theirsEdit" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(doc("views", "theirsEdit")).toEqual(VIEWS.theirsEdit);
+  });
+
+  it("lets a Global Admin delete anyone's view, private ones included", async () => {
+    const { db, doc } = seeded();
+
+    await deleteView(db, globalAdmin, { viewId: "theirsPrivate" });
+    await deleteView(db, globalAdmin, { viewId: "theirsEdit" });
+
+    expect(doc("views", "theirsPrivate")).toBeUndefined();
+    expect(doc("views", "theirsEdit")).toBeUndefined();
+  });
+
+  describe("reports", () => {
+    const withReports = () =>
+      fakeFirestore({
+        views: VIEWS,
+        reports: {
+          r1: { viewId: "mineShared" },
+          r2: { viewId: "mineShared" },
+          r3: { viewId: "minePrivate" },
+        },
+      });
+
+    it("deletes the view's reports and their PDFs, and no others", async () => {
+      const { db, doc } = withReports();
+
+      await deleteView(db, owner, { viewId: "mineShared" });
+
+      expect(doc("reports", "r1")).toBeUndefined();
+      expect(doc("reports", "r2")).toBeUndefined();
+      expect(doc("reports", "r3")).toEqual({ viewId: "minePrivate" });
+      expect(storage.deleteFiles).toHaveBeenCalledExactlyOnceWith({
+        prefix: "reports/mineShared/",
+      });
+    });
+
+    it("keeps the reports of a view the caller may not delete", async () => {
+      const { db, doc } = withReports();
+
+      await expect(
+        deleteView(db, other, { viewId: "mineShared" }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+      expect(doc("reports", "r1")).toEqual({ viewId: "mineShared" });
+      expect(storage.deleteFiles).not.toHaveBeenCalled();
+    });
+
+    it("still succeeds when the PDFs can't be removed", async () => {
+      const { db, doc } = withReports();
+      storage.deleteFiles.mockRejectedValueOnce(new Error("storage is down"));
+      vi.spyOn(console, "error").mockImplementation(() => {});
+
+      await expect(
+        deleteView(db, owner, { viewId: "mineShared" }),
+      ).resolves.toBeUndefined();
+
+      expect(doc("views", "mineShared")).toBeUndefined();
+      expect(doc("reports", "r1")).toBeUndefined();
+      expect(console.error).toHaveBeenCalled();
+    });
+  });
+
+  it("throws NOT_FOUND, not FORBIDDEN, for someone else's private view", async () => {
+    const { db, doc } = seeded();
+
+    await expect(
+      deleteView(db, owner, { viewId: "theirsPrivate" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(doc("views", "theirsPrivate")).toEqual(VIEWS.theirsPrivate);
+  });
+
+  it("throws NOT_FOUND for an unknown view or a path", async () => {
+    const { db } = seeded();
+
+    for (const viewId of ["missing", "minePrivate/sub"]) {
+      await expect(deleteView(db, owner, { viewId })).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+    }
   });
 });
 

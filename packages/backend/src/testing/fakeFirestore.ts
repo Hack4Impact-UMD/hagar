@@ -75,8 +75,15 @@ export function fakeFirestore(seed: Record<string, Record<string, Data>> = {}) {
     return { docs, size: docs.length, empty: docs.length === 0 };
   };
 
-  const read = (target: DocRef | QueryState) =>
-    target.kind === "doc" ? snapshotOf(target) : runQuery(target);
+  // A query object has a `limit()` method, which hides the numeric `limit` of
+  // its state, so a query handed in whole (as `tx.get(query)` does) is read
+  // through the state it carries.
+  const read = (target: DocRef | QueryState | { state: QueryState }) =>
+    "state" in target
+      ? runQuery(target.state)
+      : target.kind === "doc"
+        ? snapshotOf(target)
+        : runQuery(target);
 
   type Write = () => void;
   const writes = {
@@ -120,6 +127,7 @@ export function fakeFirestore(seed: Record<string, Record<string, Data>> = {}) {
   function queryRef(state: QueryState) {
     return {
       ...state,
+      state,
       where: (field: string, op: string, value: unknown) => {
         if (!isFilterOp(op)) {
           throw new Error(`fakeFirestore does not support the ${op} filter.`);
@@ -159,7 +167,7 @@ export function fakeFirestore(seed: Record<string, Record<string, Data>> = {}) {
           return tx;
         };
       const tx = {
-        get: (target: DocRef | QueryState) => {
+        get: (target: DocRef | QueryState | { state: QueryState }) => {
           guardRead();
           return Promise.resolve(read(target));
         },

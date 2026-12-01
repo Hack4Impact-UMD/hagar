@@ -9,7 +9,7 @@ import { CSS } from "@dnd-kit/utilities";
 import type { ChartWidth } from "@repo/common";
 import { cn } from "cn";
 import type { ComponentProps, MouseEvent } from "react";
-import { SlidingText } from "@frontend/components/home/ViewPicker.tsx";
+import { SlidingText } from "@frontend/components/home/SlidingText.tsx";
 
 /** What a card needs while its view is being customized. */
 type EditControls = {

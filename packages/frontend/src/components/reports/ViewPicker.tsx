@@ -121,7 +121,7 @@ export function ViewPicker({
         }
         aria-autocomplete="list"
         aria-label="Search views"
-        placeholder="Search Views"
+        placeholder="Search views"
         disabled={disabled}
         value={query}
         className="h-8 bg-background pl-8 text-sm shadow-none [&::-webkit-search-cancel-button]:appearance-none"

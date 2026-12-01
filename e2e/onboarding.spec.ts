@@ -70,7 +70,7 @@ test("takes a new user from sign up to the homepage", async ({ page }) => {
   await expect(page.getByTestId("homepage")).toBeVisible();
 
   await page.getByTestId("profile-link").click();
-  await expect(page.getByTestId("profile")).toHaveText("My Profile");
+  await expect(page.getByTestId("profile")).toHaveText("My profile");
 
   // Viewers can't manage users, so the page looks like any unknown URL.
   await expect(page.getByRole("link", { name: "User management" })).toHaveCount(

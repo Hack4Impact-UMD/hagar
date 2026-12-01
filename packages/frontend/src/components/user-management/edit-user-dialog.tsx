@@ -60,7 +60,7 @@ export function EditUserDialog({
       >
         <DialogHeader className="flex-row items-center justify-between">
           <DialogTitle className="text-[1.5rem] leading-normal font-bold text-black">
-            Edit User
+            Edit user
           </DialogTitle>
           <Button
             type="button"
@@ -70,7 +70,7 @@ export function EditUserDialog({
             disabled={pending}
             onClick={onRemove}
           >
-            Delete User
+            Delete user
           </Button>
         </DialogHeader>
         {/* Content unmounts on close, so the form starts fresh on every open. */}
@@ -86,10 +86,10 @@ export function EditUserDialog({
 
 // there are no admin endpoints to change these
 const READ_ONLY_FIELDS = [
-  { key: "firstName", label: "First Name", half: true },
-  { key: "lastName", label: "Last Name", half: true },
+  { key: "firstName", label: "First name", half: true },
+  { key: "lastName", label: "Last name", half: true },
   { key: "email", label: "Email", half: false },
-  { key: "phoneNumber", label: "Phone Number", half: false },
+  { key: "phoneNumber", label: "Phone number", half: false },
 ] as const;
 
 const FIELD_LABEL = "flex flex-col text-sm leading-[1.75rem] text-[#464646]";

@@ -67,7 +67,7 @@
   --color-onboarding-canvas: var(--onboarding-canvas);
   --color-onboarding-icon-tile: var(--onboarding-icon-tile);
   /* The soft bottom edge under dashboard cards. */
-  --shadow-card: 0 2px 2px
+  --shadow-card: 0 0.125rem 0.125rem
     color-mix(in oklch, var(--foreground) 20%, transparent);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
