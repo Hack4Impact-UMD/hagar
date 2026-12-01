@@ -57,6 +57,24 @@ export function removeCard(draft: ViewDraft, id: string): ViewDraft {
   return { ...draft, cards: draft.cards.filter((c) => c.id !== id) };
 }
 
+/**
+ * Puts the card `id` where the card `overId` is, shifting the ones in between.
+ * Returns the same draft when nothing would move, so React can skip the update.
+ */
+export function moveCard(
+  draft: ViewDraft,
+  id: string,
+  overId: string,
+): ViewDraft {
+  const moved = draft.cards.find((c) => c.id === id);
+  const to = draft.cards.findIndex((c) => c.id === overId);
+  if (!moved || to === -1 || id === overId) return draft;
+
+  const cards = draft.cards.filter((c) => c.id !== id);
+  cards.splice(to, 0, moved);
+  return { ...draft, cards };
+}
+
 export function renameCard(
   draft: ViewDraft,
   id: string,

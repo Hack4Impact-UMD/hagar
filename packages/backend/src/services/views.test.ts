@@ -499,6 +499,32 @@ describe("updateView", () => {
     expect(updated.charts).toEqual([]);
   });
 
+  // The homepage reorders cards by sending the charts in their new order, so
+  // the stored order has to be exactly the one given.
+  it("stores the charts in the order they are given", async () => {
+    const { db, doc } = fakeFirestore({
+      views: {
+        ordered: {
+          ...storedOf("minePrivate"),
+          charts: [chart("A"), chart("B"), chart("C")],
+        },
+      },
+    });
+
+    const updated = await updateView(db, owner, {
+      viewId: "ordered",
+      charts: [chart("C"), chart("A"), chart("B")],
+    });
+
+    const names = (charts: StoredView["charts"]) => charts.map((c) => c.name);
+    expect(names(updated.charts)).toEqual(["C", "A", "B"]);
+    expect(names((doc("views", "ordered") as StoredView).charts)).toEqual([
+      "C",
+      "A",
+      "B",
+    ]);
+  });
+
   it("lets anyone but a Viewer edit a view shared as ANYONE_EDIT", async () => {
     freezeTime();
     const { db, doc } = seeded();
