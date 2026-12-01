@@ -37,7 +37,7 @@ const TRIGGER =
 const TRIGGER_IDLE = "border-[#D9D4CE] bg-white text-[#1F1F1F]";
 const TRIGGER_ACTIVE = "border-primary bg-[#F3E4DA] font-medium text-[#B45309]";
 const PANEL =
-  "min-w-56 rounded-xl border-[#D9D4CE] bg-white p-0 shadow-[0_12px_32px_0_rgba(0,0,0,0.12)]";
+  "min-w-56 rounded-xl border-[#D9D4CE] bg-white p-0 shadow-[0_0.75rem_2rem_0_rgba(0,0,0,0.12)]";
 const PANEL_LABEL =
   "px-4 pt-4 pb-2 text-sm font-semibold tracking-wide text-[#6B6B6B] uppercase";
 const DATE_ITEM =
@@ -418,7 +418,7 @@ export function FilterChips<S>({
         />
       )}
       {filtered ? (
-        <span aria-hidden="true" className="h-4 w-px bg-[#D9D4CE]" />
+        <span aria-hidden="true" className="h-4 w-[0.0625rem] bg-[#D9D4CE]" />
       ) : null}
       {chips.map((chip) => (
         <span
