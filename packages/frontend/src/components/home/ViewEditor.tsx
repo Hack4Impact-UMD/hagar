@@ -144,13 +144,13 @@ export function ViewEditor({
     // buttons, which stay in view at the bottom.
     <section data-editing className="flex min-h-0 flex-1 flex-col">
       {/* The label sits above the page's usual title line, so the name field
-          lines up with the title in view mode (21px = label height + gap). The
+          lines up with the title in view mode (1.3125rem = label height + gap). The
           first column takes the subtitle's width: the label opts out of sizing it,
           so the name field grows with the text up to that width. */}
-      <header className="-mt-[21px] grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-[11px]">
+      <header className="-mt-5.25 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2.75">
         <label className="flex w-0 min-w-full">
           {/* Sized by the field, so the error lines up with its right edge. */}
-          <span className="flex w-max max-w-full min-w-[290px] flex-col gap-[5px]">
+          <span className="flex w-max max-w-full min-w-72.5 flex-col gap-1.25">
             <span className="flex justify-between gap-4 text-base leading-none">
               View name
               {nameProblem && (
@@ -159,9 +159,9 @@ export function ViewEditor({
                 </span>
               )}
             </span>
-            <span className="flex h-[52px] w-full items-center gap-2 rounded-lg border border-neutral-400 bg-background px-2.5 py-2 has-aria-invalid:border-destructive">
+            <span className="flex h-13 w-full items-center gap-2 rounded-lg border border-neutral-400 bg-background px-2.5 py-2 has-aria-invalid:border-destructive">
               {/* The hidden copy of the name sets the input's width. */}
-              <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] overflow-hidden text-[35px] leading-none font-semibold">
+              <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] overflow-hidden text-[2.1875rem] leading-none font-semibold">
                 <span
                   aria-hidden="true"
                   className="invisible col-start-1 row-start-1 whitespace-pre"
@@ -182,7 +182,7 @@ export function ViewEditor({
               </span>
               <PencilSimpleIcon
                 aria-hidden="true"
-                className="size-[27px] shrink-0"
+                className="size-6.75 shrink-0"
               />
             </span>
           </span>
@@ -217,11 +217,11 @@ export function ViewEditor({
       )}
 
       {/* Starts right at the line, so cards scroll up to it through the top
-          padding instead of stopping 40px short. The side padding, offset by
+          padding instead of stopping 2.5rem short. The side padding, offset by
           the negative margin, keeps the remove buttons that poke out past
           each card's corner from being clipped. */}
-      <div className="-mx-4 min-h-[300px] flex-1 overflow-y-auto px-4 pt-10 pb-4">
-        <ul className="grid gap-[50px] md:grid-cols-3">
+      <div className="-mx-4 min-h-75 flex-1 overflow-y-auto px-4 pt-10 pb-4">
+        <ul className="grid gap-12.5 md:grid-cols-3">
           {draft.cards.map((card) => (
             <ViewCard
               key={card.id}
@@ -237,7 +237,7 @@ export function ViewEditor({
               type="button"
               onClick={() => setDialogTarget("new")}
               disabled={saving}
-              className="flex h-[270px] w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary bg-[#F9F6F1] text-lg font-bold text-primary hover:brightness-95 disabled:opacity-50"
+              className="flex h-67.5 w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary bg-[#F9F6F1] text-lg font-bold text-primary hover:brightness-95 disabled:opacity-50"
             >
               <PlusCircleIcon aria-hidden="true" size={48} />
               Add analytic

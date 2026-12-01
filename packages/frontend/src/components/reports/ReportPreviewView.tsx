@@ -54,7 +54,7 @@ export function ReportPreviewView({
   return (
     <main
       data-testid="report-preview"
-      className="flex flex-col px-9 py-6 md:h-[calc(100svh-3rem)] md:min-h-0"
+      className="flex flex-col px-8 pt-10 pb-6 md:px-14 md:h-[calc(100svh-3rem)] md:min-h-0"
     >
       <div className="mb-9 shrink-0">
         <p className="text-[2.1875rem] font-bold">Report Preview</p>

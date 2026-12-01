@@ -1,7 +1,8 @@
 import type { Campaign, EmailCampaignSummary } from "@repo/common";
 
 /**
- * The emails a campaign links to, oldest first. A link can outlive its email,
+ * The emails a campaign links to, oldest first, then those with no send time.
+ * A link can outlive its email,
  * so links with no matching email are skipped rather than treated as errors.
  */
 export function linkedEmails(
@@ -16,9 +17,12 @@ export function linkedEmails(
   // `sentAt` has a fixed width and a `Z` offset, so string order is time order.
   return emails
     .filter((email) => ids.has(email.emailCampaignId))
-    .toSorted((a, b) =>
-      a.sentAt < b.sentAt ? -1 : a.sentAt > b.sentAt ? 1 : 0,
-    );
+    .toSorted((a, b) => {
+      if (a.sentAt === b.sentAt) return 0;
+      if (a.sentAt === undefined) return 1;
+      if (b.sentAt === undefined) return -1;
+      return a.sentAt < b.sentAt ? -1 : 1;
+    });
 }
 
 /**

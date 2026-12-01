@@ -125,7 +125,7 @@ function Campaigns() {
     body = <CampaignTable rows={visible} canEdit={canEdit} {...sortProps} />;
   }
   return (
-    <main className="flex h-svh flex-col gap-6 px-6 py-6 md:px-10">
+    <main className="flex h-svh flex-col gap-6 px-8 pt-10 pb-6 md:px-14">
       <h1
         data-testid="campaigns"
         className="shrink-0 text-[2.1875rem] leading-[normal] font-bold text-black"

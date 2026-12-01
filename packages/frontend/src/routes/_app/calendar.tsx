@@ -8,7 +8,7 @@ export const Route = createFileRoute("/_app/calendar")({
 
 function Calendar() {
   return (
-    <main className="flex flex-col gap-4 p-6">
+    <main className="flex flex-col gap-4 px-8 pt-10 pb-6 md:px-14">
       <h1 data-testid="calendar">Calendar</h1>
       <p>Placeholder for the calendar.</p>
       <Link to="/" className="underline">

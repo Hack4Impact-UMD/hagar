@@ -2,7 +2,7 @@ import type { EmailCampaignSummary, LinkedItem } from "@repo/common";
 import { describe, expect, it } from "vitest";
 import { lastDays, linkedEmails } from "@frontend/lib/campaignDetails.ts";
 
-function email(id: string, sentAt: string): EmailCampaignSummary {
+function email(id: string, sentAt?: string): EmailCampaignSummary {
   return {
     emailCampaignId: id,
     name: `Email ${id}`,
@@ -29,6 +29,14 @@ describe("linkedEmails", () => {
       (e) => e.emailCampaignId,
     );
     expect(ids).toEqual(["a", "c", "b"]);
+  });
+
+  it("puts emails with no send time last", () => {
+    const ids = linkedEmails(links("a", "undated", "b"), [
+      ...emails,
+      email("undated"),
+    ]).map((e) => e.emailCampaignId);
+    expect(ids).toEqual(["a", "b", "undated"]);
   });
 
   it("skips links whose email no longer exists", () => {

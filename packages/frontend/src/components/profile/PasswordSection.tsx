@@ -106,7 +106,7 @@ export function PasswordSection({ password, onCancel }: PasswordSectionProps) {
                 invalid={password.confirmMismatch}
               />
             </div>
-            {/* The Figma leaves 140px between the fields and the buttons, and
+            {/* The Figma leaves 8.75rem between the fields and the buttons, and
                 the requirements fill it, so they appear without moving the
                 buttons. */}
             <div className="mt-6 grid grid-cols-1 md:mt-0 md:h-35 md:grid-cols-[repeat(3,minmax(0,16.4375rem))] md:gap-x-40 md:pt-2.5">
@@ -126,7 +126,7 @@ export function PasswordSection({ password, onCancel }: PasswordSectionProps) {
                 </div>
               ) : null}
             </div>
-            {/* Its right end is 45px past the right end of the Confirm New
+            {/* Its right end is 2.8125rem past the right end of the Confirm New
                 Password input, when there is room for that. */}
             <div className="flex flex-wrap items-center justify-end gap-4.25 md:max-w-[72.125rem]">
               {password.saveFailed ? (

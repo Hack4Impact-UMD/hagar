@@ -37,7 +37,7 @@ export function ViewCard({
   return (
     <li
       className={cn(
-        "relative flex h-[270px] flex-col gap-4 rounded-lg border-2 border-neutral-300 px-[17px] py-[15px]",
+        "relative flex h-67.5 flex-col gap-4 rounded-lg border-2 border-neutral-300 px-4.25 py-3.75",
         COLUMN_SPAN[width],
       )}
     >
@@ -56,7 +56,7 @@ export function ViewCard({
               aria-label={`Edit ${name}`}
               onClick={onEdit}
               disabled={disabled}
-              className="flex h-6 w-full items-center gap-1 rounded-[10px] border border-[#E5E5E5] pr-1 pl-2 text-left hover:bg-muted disabled:opacity-50"
+              className="flex h-6 w-full items-center gap-1 rounded-[0.625rem] border border-[#E5E5E5] pr-1 pl-2 text-left hover:bg-muted disabled:opacity-50"
             >
               <span className="flex-1 truncate text-lg leading-none">
                 {name}

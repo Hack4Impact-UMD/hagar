@@ -1,5 +1,4 @@
 import { type } from "arktype";
-import type { UtcDateString } from "@common/dates.ts";
 import { utcDateString } from "@common/dates.ts";
 import { userRegion } from "@common/user.ts";
 
@@ -72,11 +71,14 @@ export const listEmailCampaignsInput = type({
 }).onUndeclaredKey("reject");
 export type ListEmailCampaignsInput = typeof listEmailCampaignsInput.infer;
 
-/** What `emails.campaigns` returns for each email: only emails with a `sentAt`. */
+/**
+ * What `emails.campaigns` returns for each email. `sentAt` is missing for
+ * emails whose platform doesn't report a send time.
+ */
 export type EmailCampaignSummary = Pick<
   EmailCampaignRecord,
-  "emailCampaignId" | "name" | "region" | "platform"
-> & { sentAt: UtcDateString };
+  "emailCampaignId" | "name" | "region" | "platform" | "sentAt"
+>;
 
 /** What `emails.lists` returns for each list. */
 export type EmailListSummary = { emailListId: string } & Pick<

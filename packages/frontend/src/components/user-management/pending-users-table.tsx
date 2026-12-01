@@ -65,7 +65,7 @@ export function PendingUsersTable({ me, reportError }: PendingUsersTableProps) {
   }
 
   return (
-    <div className="px-6 md:px-10">
+    <div className="px-8 md:px-14">
       {/* Side outline lives here because a collapsed-border table draws half of
           an edge border outside itself, where Table's scroll container clips it. */}
       <div className="border-x border-[#E5E5E5]">

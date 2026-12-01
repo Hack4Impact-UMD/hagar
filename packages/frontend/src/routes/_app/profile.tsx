@@ -206,7 +206,7 @@ function Profile() {
 
   return (
     <>
-      <main className="mx-auto flex w-full max-w-344 flex-col gap-8 p-4 md:pt-12.5 md:pr-14 md:pb-8 md:pl-13.25">
+      <main className="mx-auto flex w-full max-w-344 flex-col gap-8 px-8 pt-10 pb-8 md:px-14">
         <form
           ref={formRef}
           className="contents"

@@ -180,7 +180,7 @@ function ReportsHistory() {
   return (
     // The layout's header is h-12 (3rem). Filling the rest of the screen lets
     // the list scroll inside the table while everything above it stays put.
-    <main className="flex h-[calc(100svh-3rem)] flex-col gap-6 px-6 py-6 md:px-10">
+    <main className="flex h-[calc(100svh-3rem)] flex-col gap-6 px-8 pt-10 pb-6 md:px-14">
       <PageHeader />
       <div className="flex shrink-0 flex-col gap-12.5">
         <ReportFilterBar
