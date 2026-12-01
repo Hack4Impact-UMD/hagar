@@ -18,7 +18,6 @@ import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppCalendarRouteImport } from './routes/_app/calendar'
 import { Route as AppCampaignsRouteImport } from './routes/_app/campaigns'
-import { Route as AppChartEditorPreviewRouteImport } from './routes/_app/chart-editor-preview'
 import { Route as AppProfileRouteImport } from './routes/_app/profile'
 import { Route as AppUserManagementRouteImport } from './routes/_app/user-management'
 import { Route as AppCampaignsCampaignIdRouteImport } from './routes/_app/campaigns_.$campaignId'
@@ -68,11 +67,6 @@ const AppCampaignsRoute = AppCampaignsRouteImport.update({
   path: '/campaigns',
   getParentRoute: () => AppRouteRoute,
 } as any)
-const AppChartEditorPreviewRoute = AppChartEditorPreviewRouteImport.update({
-  id: '/chart-editor-preview',
-  path: '/chart-editor-preview',
-  getParentRoute: () => AppRouteRoute,
-} as any)
 const AppProfileRoute = AppProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -103,7 +97,6 @@ export interface FileRoutesByFullPath {
   '/verify-email': typeof VerifyEmailRoute
   '/calendar': typeof AppCalendarRoute
   '/campaigns': typeof AppCampaignsRoute
-  '/chart-editor-preview': typeof AppChartEditorPreviewRoute
   '/profile': typeof AppProfileRoute
   '/user-management': typeof AppUserManagementRoute
   '/campaigns/$campaignId': typeof AppCampaignsCampaignIdRoute
@@ -117,7 +110,6 @@ export interface FileRoutesByTo {
   '/verify-email': typeof VerifyEmailRoute
   '/calendar': typeof AppCalendarRoute
   '/campaigns': typeof AppCampaignsRoute
-  '/chart-editor-preview': typeof AppChartEditorPreviewRoute
   '/profile': typeof AppProfileRoute
   '/user-management': typeof AppUserManagementRoute
   '/': typeof AppIndexRoute
@@ -134,7 +126,6 @@ export interface FileRoutesById {
   '/verify-email': typeof VerifyEmailRoute
   '/_app/calendar': typeof AppCalendarRoute
   '/_app/campaigns': typeof AppCampaignsRoute
-  '/_app/chart-editor-preview': typeof AppChartEditorPreviewRoute
   '/_app/profile': typeof AppProfileRoute
   '/_app/user-management': typeof AppUserManagementRoute
   '/_app/': typeof AppIndexRoute
@@ -152,7 +143,6 @@ export interface FileRouteTypes {
     | '/verify-email'
     | '/calendar'
     | '/campaigns'
-    | '/chart-editor-preview'
     | '/profile'
     | '/user-management'
     | '/campaigns/$campaignId'
@@ -166,7 +156,6 @@ export interface FileRouteTypes {
     | '/verify-email'
     | '/calendar'
     | '/campaigns'
-    | '/chart-editor-preview'
     | '/profile'
     | '/user-management'
     | '/'
@@ -182,7 +171,6 @@ export interface FileRouteTypes {
     | '/verify-email'
     | '/_app/calendar'
     | '/_app/campaigns'
-    | '/_app/chart-editor-preview'
     | '/_app/profile'
     | '/_app/user-management'
     | '/_app/'
@@ -264,13 +252,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCampaignsRouteImport
       parentRoute: typeof AppRouteRoute
     }
-    '/_app/chart-editor-preview': {
-      id: '/_app/chart-editor-preview'
-      path: '/chart-editor-preview'
-      fullPath: '/chart-editor-preview'
-      preLoaderRoute: typeof AppChartEditorPreviewRouteImport
-      parentRoute: typeof AppRouteRoute
-    }
     '/_app/profile': {
       id: '/_app/profile'
       path: '/profile'
@@ -305,7 +286,6 @@ declare module '@tanstack/react-router' {
 interface AppRouteRouteChildren {
   AppCalendarRoute: typeof AppCalendarRoute
   AppCampaignsRoute: typeof AppCampaignsRoute
-  AppChartEditorPreviewRoute: typeof AppChartEditorPreviewRoute
   AppProfileRoute: typeof AppProfileRoute
   AppUserManagementRoute: typeof AppUserManagementRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -316,7 +296,6 @@ interface AppRouteRouteChildren {
 const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppCalendarRoute: AppCalendarRoute,
   AppCampaignsRoute: AppCampaignsRoute,
-  AppChartEditorPreviewRoute: AppChartEditorPreviewRoute,
   AppProfileRoute: AppProfileRoute,
   AppUserManagementRoute: AppUserManagementRoute,
   AppIndexRoute: AppIndexRoute,

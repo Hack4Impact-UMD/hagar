@@ -14,10 +14,10 @@ import {
 } from "@dnd-kit/sortable";
 import { PencilSimpleIcon } from "@phosphor-icons/react";
 import { MAX_VIEW_NAME_LENGTH, chartWidth } from "@repo/common";
-import type { ChartDefinition, View, ViewShareOption } from "@repo/common";
+import type { View, ViewShareOption } from "@repo/common";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
-import { AnalyticDialog } from "@frontend/components/home/AnalyticDialog.tsx";
+import { ChartEditorDialog } from "@frontend/components/charts/chart-editor-dialog.tsx";
 import {
   PICKER_CONTENT_CLASS,
   PICKER_ITEM_CLASS,
@@ -46,7 +46,7 @@ import {
   draftFromView,
   moveCard,
   removeCard,
-  renameCard,
+  replaceCard,
 } from "@frontend/lib/viewDraft.ts";
 
 const SHARE_OPTIONS: { value: ViewShareOption; label: string }[] = [
@@ -383,19 +383,20 @@ export function ViewEditor({
         }}
       />
 
-      <AnalyticDialog
+      <ChartEditorDialog
         open={dialogTarget !== null}
         onOpenChange={(open) => {
           if (!open) setDialogTarget(null);
         }}
-        initialName={editedCard?.chart.name}
-        onSave={(name) =>
+        initial={editedCard?.chart}
+        onSave={(chart) => {
           setDraft(
             editedCard
-              ? renameCard(draft, editedCard.id, name)
-              : addCard(draft, placeholderChart(name)),
-          )
-        }
+              ? replaceCard(draft, editedCard.id, chart)
+              : addCard(draft, chart),
+          );
+          setDialogTarget(null);
+        }}
       />
     </section>
   );
@@ -435,20 +436,6 @@ function ShareMenu({
       </DropdownMenuContent>
     </DropdownMenu>
   );
-}
-
-// The chart editor modal (#84) will let users pick a chart kind and its
-// params. Until then every added analytic is a list-size chart on a made-up
-// list, so only the name is meaningful.
-function placeholderChart(name: string): ChartDefinition {
-  return {
-    name,
-    chartId: "EMAIL_LIST_SIZE",
-    params: {
-      emailListId: "placeholder",
-      pointInTime: { type: "RELATIVE", anchor: "NOW" },
-    },
-  };
 }
 
 function nameError(name: string): string | null {
