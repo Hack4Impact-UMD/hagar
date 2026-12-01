@@ -34,6 +34,12 @@ const result = spawnSync(
   [outfile, ...process.argv.slice(2)],
   {
     stdio: "inherit",
+    // The bundle runs from the cache folder, so it can't find the avatar images
+    // next to its own source.
+    env: {
+      ...process.env,
+      SEED_AVATAR_FOLDER: join(packageRoot, "src/seed/avatars"),
+    },
   },
 );
 process.exit(result.status ?? 1);

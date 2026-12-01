@@ -21,7 +21,6 @@ import type {
   UserRole,
   CampaignColor,
 } from "@repo/common";
-import type { Rgb } from "@backend/seed/assets.ts";
 
 /**
  * Seeded Auth users and the documents they own start with this, which is how
@@ -51,8 +50,8 @@ export type SeedUser = {
   displayName: string | null;
   emailVerified: boolean;
   profile: StoredUserProfile;
-  /** The colour of the avatar file to upload, or `null` when there is none. */
-  avatar: Rgb | null;
+  /** The file in `seed/avatars` to upload as the photo, or `null` when there is none. */
+  avatar: string | null;
 };
 
 export type SeedEmailCampaign = {
@@ -119,7 +118,7 @@ type UserSpec = {
     | "EMAIL VERIFICATION"
     | "AWAITING APPROVAL"
     | "ACTIVE";
-  avatar: Rgb | null;
+  avatar: string | null;
 };
 
 // One account per role and onboarding stage, with every region represented, so
@@ -133,7 +132,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Global Admin",
     region: "US",
     stage: "ACTIVE",
-    avatar: [198, 40, 40],
+    avatar: "admin.jpg",
   },
   {
     slug: "local-admin-us",
@@ -142,7 +141,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Local Admin",
     region: "US",
     stage: "ACTIVE",
-    avatar: [21, 101, 192],
+    avatar: "local-admin-us.jpg",
   },
   {
     slug: "local-admin-au",
@@ -151,7 +150,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Local Admin",
     region: "Australia",
     stage: "ACTIVE",
-    avatar: [46, 125, 50],
+    avatar: "local-admin-au.jpg",
   },
   {
     slug: "viewer-us",
@@ -160,7 +159,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Viewer",
     region: "US",
     stage: "ACTIVE",
-    avatar: [106, 27, 154],
+    avatar: "viewer-us.jpg",
   },
   {
     slug: "viewer-ca",
@@ -169,7 +168,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Viewer",
     region: "Canada",
     stage: "ACTIVE",
-    avatar: [239, 108, 0],
+    avatar: "viewer-ca.jpg",
   },
   {
     slug: "viewer-au",
@@ -178,7 +177,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Viewer",
     region: "Australia",
     stage: "ACTIVE",
-    avatar: [0, 131, 143],
+    avatar: "viewer-au.jpg",
   },
   {
     slug: "viewer-nz",
@@ -187,7 +186,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Viewer",
     region: "New Zealand",
     stage: "ACTIVE",
-    avatar: [173, 20, 87],
+    avatar: "viewer-nz.jpg",
   },
   {
     slug: "awaiting-approval",
@@ -196,7 +195,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Viewer",
     region: "Canada",
     stage: "AWAITING APPROVAL",
-    avatar: [93, 64, 55],
+    avatar: "awaiting-approval.jpg",
   },
   {
     slug: "email-verification",
@@ -205,7 +204,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Viewer",
     region: "US",
     stage: "EMAIL VERIFICATION",
-    avatar: [84, 110, 122],
+    avatar: "email-verification.jpg",
   },
   {
     slug: "profile-setup",
