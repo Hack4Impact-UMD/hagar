@@ -7,6 +7,7 @@ import {
 import { canEditView } from "@repo/common";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import type { ReactElement } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,12 +15,9 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from "@frontend/components/ui/dropdown-menu.tsx";
-import {
-  PICKER_CONTENT_CLASS,
-  PICKER_ITEM_CLASS,
-  PickerTrigger,
-} from "@frontend/components/home/PickerMenu.tsx";
+import { PICKER_ITEM_CLASS } from "@frontend/components/home/PickerMenu.tsx";
 import {
   Tooltip,
   TooltipContent,
@@ -38,6 +36,8 @@ type ViewPickerProps = {
   onSelect: (viewId: string) => void;
   onNewView: () => void;
   disabled?: boolean;
+  /** The button that opens the menu. It gets the menu's ARIA attributes. */
+  children: ReactElement;
 };
 
 export function ViewPicker({
@@ -47,8 +47,8 @@ export function ViewPicker({
   onSelect,
   onNewView,
   disabled,
+  children,
 }: ViewPickerProps) {
-  const selected = views.find((v) => v.viewId === selectedId);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const shown = filterViewsByName(views, query, Infinity);
@@ -61,14 +61,14 @@ export function ViewPicker({
         if (!next) setQuery("");
       }}
     >
-      <PickerTrigger
-        disabled={disabled}
-        aria-label="Choose a view"
-        className="w-80"
+      <DropdownMenuTrigger asChild disabled={disabled}>
+        {children}
+      </DropdownMenuTrigger>
+      {/* A fixed width, since the trigger is as wide as the view's name. */}
+      <DropdownMenuContent
+        align="start"
+        className="w-96 rounded-lg p-0 shadow-lg"
       >
-        {selected?.name}
-      </PickerTrigger>
-      <DropdownMenuContent className={PICKER_CONTENT_CLASS}>
         <label className="m-2 flex items-center gap-2 rounded-md border px-2.5 py-1.5">
           <MagnifyingGlassIcon aria-hidden="true" className="size-4 shrink-0" />
           <input
