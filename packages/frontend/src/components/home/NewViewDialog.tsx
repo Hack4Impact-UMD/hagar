@@ -54,12 +54,15 @@ export function NewViewDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent aria-describedby={undefined} className="sm:max-w-sm">
-        <DialogHeader>
+      <DialogContent
+        aria-describedby={undefined}
+        className="gap-0 p-0 sm:max-w-sm"
+      >
+        <DialogHeader className="border-b px-6 py-5">
           <DialogTitle>New view</DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3 p-6">
           <div className="flex flex-col gap-1">
             <Label htmlFor={`${id}-name`}>Name</Label>
             <Input
@@ -83,18 +86,14 @@ export function NewViewDialog({
 
           <DialogFooter>
             <DialogClose asChild>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-8 rounded-sm border-primary px-2.5 text-sm font-normal text-primary"
-              >
+              <Button type="button" variant="outlinePrimary" size="toolbar">
                 Cancel
               </Button>
             </DialogClose>
             <Button
               type="submit"
               disabled={!cleaned || create.isPending}
-              className="h-8 rounded-sm px-2.5 text-sm font-normal"
+              size="toolbar"
             >
               {create.isPending ? "Creating…" : "Create"}
             </Button>

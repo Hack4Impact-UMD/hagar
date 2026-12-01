@@ -34,8 +34,11 @@ export function AnalyticDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby={undefined} className="sm:max-w-sm">
-        <DialogHeader>
+      <DialogContent
+        aria-describedby={undefined}
+        className="gap-0 p-0 sm:max-w-sm"
+      >
+        <DialogHeader className="border-b px-6 py-5">
           <DialogTitle>
             {editing ? "Edit analytic" : "Add analytic"}
           </DialogTitle>
@@ -76,7 +79,7 @@ function NameForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-3 p-6">
       <div className="flex flex-col gap-1">
         <Label htmlFor={`${id}-name`}>Name</Label>
         <Input
@@ -95,19 +98,11 @@ function NameForm({
 
       <DialogFooter>
         <DialogClose asChild>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-8 rounded-sm border-primary px-2.5 text-sm font-normal text-primary"
-          >
+          <Button type="button" variant="outlinePrimary" size="toolbar">
             Cancel
           </Button>
         </DialogClose>
-        <Button
-          type="submit"
-          disabled={!cleaned}
-          className="h-8 rounded-sm px-2.5 text-sm font-normal"
-        >
+        <Button type="submit" disabled={!cleaned} size="toolbar">
           {submitLabel}
         </Button>
       </DialogFooter>
