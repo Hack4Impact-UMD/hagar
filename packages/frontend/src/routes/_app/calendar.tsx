@@ -7,8 +7,8 @@ import type {
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/react/daygrid";
 import classicThemePlugin from "@fullcalendar/react/themes/classic";
-import type { UserRegion } from "@repo/common";
-import { campaignDateRanges, nowUtc, userRegions } from "@repo/common";
+import type { CampaignColor, UserRegion } from "@repo/common";
+import { userRegions } from "@repo/common";
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -29,54 +29,16 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@frontend/components/ui/tooltip.tsx";
+import { CAMPAIGN_COLOR_CLASS } from "@frontend/lib/campaign-colors.ts";
+import {
+  campaignDateToDay,
+  exclusiveEndDay,
+} from "@frontend/lib/campaign-dates.ts";
 import { trpc } from "@frontend/lib/trpc.ts";
 
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 const ALL_REGIONS = "all";
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-
-const EVENT_BAR_COLORS = ["#F59E0B", "#3B9EDB", "#C095E4", "#C75C3B"] as const;
-
-// will get rid of once trpc.ts file is complete, as of now, have these sample events as mocks for the campaign pilled bars
-// will make sure to show the error page if there's an actual isue (i.e. server or 401 with user not signing in, but if it detects a 501 not implemented error, it'll trigger the sample events)
-const SAMPLE_EVENTS: EventInput[] = [
-  {
-    id: "sample-1",
-    title: "November Donor Newsletter",
-    start: "2026-11-04",
-    end: "2026-11-07",
-    allDay: true,
-    extendedProps: {
-      campaignId: "sample-1",
-      region: userRegions[0],
-      color: EVENT_BAR_COLORS[0],
-    },
-  },
-  {
-    id: "sample-2",
-    title: "Giving Tuesday Kickoff",
-    start: "2026-11-18",
-    end: "2026-11-21",
-    allDay: true,
-    extendedProps: {
-      campaignId: "sample-2",
-      region: userRegions[1] ?? userRegions[0],
-      color: EVENT_BAR_COLORS[1],
-    },
-  },
-  {
-    id: "sample-3",
-    title: "Year-End Appeal",
-    start: "2026-11-24",
-    end: "2026-11-26",
-    allDay: true,
-    extendedProps: {
-      campaignId: "sample-3",
-      region: userRegions[0],
-      color: EVENT_BAR_COLORS[2],
-    },
-  },
-];
 
 function currentYearMonth(now = new Date()): string {
   const year = now.getFullYear();
@@ -123,23 +85,6 @@ function monthStartDate(month: string): Date {
   return new Date(year, monthIndex, 1);
 }
 
-function toLocalDateString(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function exclusiveLocalEndDate(utcDate: string): string {
-  const local = new Date(utcDate);
-  const nextDay = new Date(
-    local.getFullYear(),
-    local.getMonth(),
-    local.getDate() + 1,
-  );
-  return toLocalDateString(nextDay);
-}
-
 function renderDayCell(arg: DayCellInfo) {
   return (
     <div className="pt-2 pr-2.5">
@@ -161,9 +106,7 @@ function renderDayCell(arg: DayCellInfo) {
 function renderCampaignEvent(arg: EventDisplayInfo) {
   const campaignId = String(arg.event.extendedProps.campaignId ?? arg.event.id);
   const region = String(arg.event.extendedProps.region ?? "");
-  const color = String(
-    arg.event.extendedProps.color ?? arg.event.color ?? EVENT_BAR_COLORS[0],
-  );
+  const color = arg.event.extendedProps.color as CampaignColor;
   const title = arg.event.title;
 
   return (
@@ -172,9 +115,7 @@ function renderCampaignEvent(arg: EventDisplayInfo) {
         <Link
           to={`/campaigns/${campaignId}` as "/campaigns"}
           data-testid={`campaign-event-${campaignId}`}
-          style={{ backgroundColor: color }}
-
-          className="mx-2 flex h-6.5 w-[calc(100%-1rem)] items-center truncate rounded-full px-3 text-sm leading-none font-semibold text-white transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className={`${CAMPAIGN_COLOR_CLASS[color]} mx-2 flex h-6.5 w-[calc(100%-1rem)] items-center truncate rounded-full px-3 text-sm leading-none font-semibold text-white transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none`}
         >
           <span className="truncate">{title}</span>
         </Link>
@@ -202,11 +143,9 @@ function CalendarPage() {
   const navigate = Route.useNavigate();
   const todayMonth = currentYearMonth();
   const [region, setRegion] = useState<UserRegion | undefined>();
-  const [sentTo, setSentTo] = useState(() => nowUtc());
   const calendarRef = useRef<CalendarRef | null>(null);
 
   const campaignsQuery = useQuery(trpc.campaigns.list.queryOptions());
-  const emailsQuery = useQuery(trpc.emails.campaigns.queryOptions({ sentTo }));
 
   useEffect(() => {
     calendarRef.current?.getApi().gotoDate(monthStartDate(month));
@@ -218,61 +157,29 @@ function CalendarPage() {
     });
   };
 
-  const handleRetry = () => {
-    setSentTo(nowUtc());
-    void campaignsQuery.refetch();
-    void emailsQuery.refetch();
-  };
-  // if the http status error is 501, then use the events sample data, otherwise return an [] to make sure not to show the error on the actual frontend
-  const isEmailsNotImplemented =
-    emailsQuery.isError &&
-    (emailsQuery.error?.data?.code === "NOT_IMPLEMENTED" ||
-      emailsQuery.error?.data?.httpStatus === 501 ||
-      emailsQuery.error?.message?.toLowerCase().includes("not implemented"));
-
   const events = useMemo<EventInput[]>(() => {
-    if (isEmailsNotImplemented) {
-      return region
-        ? SAMPLE_EVENTS.filter((e) => e.extendedProps?.region === region)
-        : SAMPLE_EVENTS;
-    }
-    if (!campaignsQuery.data || !emailsQuery.data) return [];
+    if (!campaignsQuery.data) return [];
 
-    const filteredCampaigns = region
+    const visibleCampaigns = region
       ? campaignsQuery.data.filter((c) => c.region === region)
       : campaignsQuery.data;
-    const campaignsById = new Map(
-      filteredCampaigns.map((c) => [c.campaignId, c]),
-    );
 
-    return campaignDateRanges(filteredCampaigns, emailsQuery.data).flatMap(
-      (range, index) => {
-        const campaign = campaignsById.get(range.campaignId);
-        if (!campaign) return [];
-        const color = EVENT_BAR_COLORS[index % EVENT_BAR_COLORS.length];
-        return [
-          {
-            id: campaign.campaignId,
-            title: campaign.name,
-            start: toLocalDateString(new Date(range.startDate)),
-            end: exclusiveLocalEndDate(range.endDate),
-            allDay: true,
-            extendedProps: {
-              campaignId: campaign.campaignId,
-              region: campaign.region,
-              color,
-            },
-          },
-        ];
+    return visibleCampaigns.map((campaign) => ({
+      id: campaign.campaignId,
+      title: campaign.name,
+      start: campaignDateToDay(campaign.startDate),
+      end: exclusiveEndDay(campaign.endDate),
+      allDay: true,
+      extendedProps: {
+        campaignId: campaign.campaignId,
+        region: campaign.region,
+        color: campaign.color,
       },
-    );
-  }, [campaignsQuery.data, emailsQuery.data, isEmailsNotImplemented, region]);
+    }));
+  }, [campaignsQuery.data, region]);
 
-  const isLoading =
-    campaignsQuery.isLoading ||
-    (emailsQuery.isLoading && !isEmailsNotImplemented);
-  const isError =
-    campaignsQuery.isError || (emailsQuery.isError && !isEmailsNotImplemented);
+  const isLoading = campaignsQuery.isLoading;
+  const isError = campaignsQuery.isError;
 
   return (
     <TooltipProvider>
@@ -374,7 +281,7 @@ function CalendarPage() {
               type="button"
               variant="outline"
               data-testid="calendar-retry"
-              onClick={handleRetry}
+              onClick={() => void campaignsQuery.refetch()}
             >
               Retry
             </Button>
