@@ -4,6 +4,8 @@ import type {
   LinkedItem,
   UserRegion,
 } from "@repo/common";
+import { DAY_MS, dateWindow } from "@frontend/lib/listFilters.ts";
+import type { DateFilter, SortDirection } from "@frontend/lib/listFilters.ts";
 
 export const campaignStatuses = ["Active", "Ended", "Draft"] as const;
 export type CampaignStatus = (typeof campaignStatuses)[number];
@@ -23,27 +25,6 @@ export const CHANNEL_LABELS: Record<Channel, string> = {
 };
 export const channels = Object.keys(CHANNEL_LABELS) as Channel[];
 
-export const datePresets = [
-  "LAST_30_DAYS",
-  "LAST_90_DAYS",
-  "THIS_YEAR",
-  "ALL_TIME",
-] as const;
-export type DatePreset = (typeof datePresets)[number];
-
-export const DATE_PRESET_LABELS: Record<DatePreset, string> = {
-  LAST_30_DAYS: "Last 30 days",
-  LAST_90_DAYS: "Last 90 days",
-  THIS_YEAR: "This year",
-  ALL_TIME: "All time",
-};
-
-/** Whole days as `YYYY-MM-DD`, as a date input writes them. Both ends are included. */
-export type CustomRange = { from: string; to: string };
-/** A preset, or a custom range picked in the Date panel. */
-export type DateFilter = DatePreset | CustomRange;
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 // A campaign counts as running while its latest email is at most this old.
 const ACTIVE_WINDOW_DAYS = 14;
 
@@ -58,34 +39,6 @@ export function campaignStatus(
   if (!range) return "Draft";
   const sinceLast = now.getTime() - new Date(range.endDate).getTime();
   return sinceLast <= ACTIVE_WINDOW_DAYS * DAY_MS ? "Active" : "Ended";
-}
-
-/**
- * "Oct 2 – Dec 15, 2026". The year is written once when both ends share it,
- * and a range within one day collapses to a single date. `timeZone` defaults
- * to the viewer's own, so dates match the day the email arrived for them.
- */
-export function formatDateRange(
-  range: Pick<CampaignDateRange, "startDate" | "endDate">,
-  timeZone?: string,
-): string {
-  const monthDay = new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone,
-  });
-  const year = new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone });
-  const start = new Date(range.startDate);
-  const end = new Date(range.endDate);
-  const startYear = year.format(start);
-  const endYear = year.format(end);
-
-  if (startYear === endYear) {
-    const from = monthDay.format(start);
-    const to = monthDay.format(end);
-    return from === to ? `${to}, ${endYear}` : `${from} – ${to}, ${endYear}`;
-  }
-  return `${monthDay.format(start)}, ${startYear} – ${monthDay.format(end)}, ${endYear}`;
 }
 
 /** One entry per kind of linked item, in the order each first appears. */
@@ -135,49 +88,8 @@ export const NO_FILTERS: CampaignFilters = {
   channels: [],
 };
 
-/** The window a preset covers, ending now. `ALL_TIME` has none. */
-export function presetWindow(
-  preset: DatePreset,
-  now: Date,
-): { start: Date; end: Date } | null {
-  switch (preset) {
-    case "ALL_TIME":
-      return null;
-    case "LAST_30_DAYS":
-      return { start: new Date(now.getTime() - 30 * DAY_MS), end: now };
-    case "LAST_90_DAYS":
-      return { start: new Date(now.getTime() - 90 * DAY_MS), end: now };
-    case "THIS_YEAR":
-      return { start: new Date(now.getFullYear(), 0, 1), end: now };
-  }
-}
-
-/**
- * The window a custom range covers, in local time like the presets: from the
- * start of `from` to the end of `to`. A date-time with no offset parses as local.
- */
-export function customWindow({ from, to }: CustomRange): {
-  start: Date;
-  end: Date;
-} {
-  return {
-    start: new Date(`${from}T00:00:00`),
-    end: new Date(`${to}T23:59:59.999`),
-  };
-}
-
-/** The chip label for a custom range, like "Oct 1 – Dec 31, 2026". */
-export function formatCustomRange(range: CustomRange): string {
-  const { start, end } = customWindow(range);
-  return formatDateRange({
-    startDate: start.toISOString(),
-    endDate: end.toISOString(),
-  });
-}
-
 function matchesDate(row: CampaignRow, date: DateFilter, now: Date): boolean {
-  const window =
-    typeof date === "string" ? presetWindow(date, now) : customWindow(date);
+  const window = dateWindow(date, now);
   if (!window) return true;
   // Drafts have no dates, so they can only match "All time".
   if (!row.range) return false;
@@ -207,8 +119,6 @@ export function filterCampaigns(
       matchesAny(filters.channels, row.channels),
   );
 }
-
-export type SortDirection = "desc" | "asc";
 
 /**
  * Orders by when each campaign last sent, newest first by default. Drafts have

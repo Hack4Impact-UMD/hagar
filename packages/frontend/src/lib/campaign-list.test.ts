@@ -9,10 +9,10 @@ import {
   campaignChannels,
   campaignStatus,
   filterCampaigns,
-  formatDateRange,
   sortCampaigns,
   toCampaignRows,
 } from "@frontend/lib/campaign-list.ts";
+import { formatDateRange } from "@frontend/lib/listFilters.ts";
 
 const NOW = new Date("2026-06-15T12:00:00.000Z");
 
