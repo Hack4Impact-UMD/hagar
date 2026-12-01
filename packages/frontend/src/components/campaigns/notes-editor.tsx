@@ -158,9 +158,10 @@ export function NotesEditor({
 
   return (
     <MDXEditor
-      // Fills the notes box: the whole box is clickable and the notes scroll
-      // inside it, under a toolbar that stays put.
-      className="mdxeditor-full-height h-full"
+      // Fills the notes box: the whole box is clickable and, once the box
+      // reaches its maximum height, the notes scroll inside it under a toolbar
+      // that stays put.
+      className="mdxeditor-full-height min-h-0 flex-1"
       markdown={markdown}
       readOnly={readOnly}
       onChange={onChange}
@@ -184,7 +185,7 @@ function UnreadableNotes({ markdown }: { markdown: string }) {
   return (
     <div
       data-testid="notes-unreadable"
-      className="flex h-full flex-col gap-3 overflow-auto p-3"
+      className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3"
     >
       <p role="alert" className="text-muted-foreground text-sm">
         These notes use formatting the editor can&apos;t show, so they&apos;re

@@ -7,8 +7,8 @@ import { useMemo } from "react";
 import { CampaignNotes } from "@frontend/components/campaigns/campaign-notes.tsx";
 import { NotFound } from "@frontend/components/NotFound.tsx";
 import { CampaignTimeline } from "@frontend/components/campaigns/campaign-timeline.tsx";
-import { EmailAnalytics } from "@frontend/components/campaigns/email-analytics.tsx";
-import type { EmailAnalyticsDay } from "@frontend/components/campaigns/email-analytics.tsx";
+import { CampaignWebTraffic } from "@frontend/components/campaigns/campaign-web-traffic.tsx";
+import type { WebTrafficDay } from "@frontend/components/campaigns/campaign-web-traffic.tsx";
 import { Button } from "@frontend/components/ui/button.tsx";
 import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
 import { linkedEmails } from "@frontend/lib/campaignDetails.ts";
@@ -25,24 +25,21 @@ export const Route = createFileRoute("/_app/campaigns_/$campaignId")({
 });
 
 /**
- * Sample engagement until the real figures are decided: 90 days with a weekly
- * rhythm. Its keys match `EmailCampaignMetric`, so daily totals built from
- * snapshots can replace it without changing the chart.
+ * Sample web traffic until real figures are available: 90 days of a slow
+ * weekly swell on top of a gentle upward drift, with conversions a steady
+ * share of visitors. No noise terms, so the chart stays smooth.
  */
-const TEMPLATE_EMAIL_DATA: EmailAnalyticsDay[] = Array.from(
+const TEMPLATE_TRAFFIC_DATA: WebTrafficDay[] = Array.from(
   { length: 90 },
   (_, day) => {
     const date = new Date(Date.UTC(2026, 7, 1 + day));
-    const uniqOpens = Math.round(
-      140 +
-        60 * Math.sin(day / 3.5) +
-        25 * Math.sin(day / 11) +
-        ((day * 37) % 23),
+    const visitors = Math.round(
+      420 + day * 1.2 + 70 * Math.sin(day / 4.5) + 30 * Math.sin(day / 14),
     );
     return {
       date: date.toISOString().slice(0, 10),
-      uniqOpens,
-      uniqClicks: Math.round(uniqOpens * 0.22 + ((day * 13) % 9)),
+      visitors,
+      conversions: Math.round(visitors * (0.09 + 0.02 * Math.sin(day / 9))),
     };
   },
 );
@@ -86,7 +83,7 @@ function CampaignDetails() {
   const canEdit = me !== undefined && isActive(me) && me.role !== "Viewer";
 
   return (
-    <main className="flex flex-1 flex-col gap-10 px-6 pt-19 pb-10 md:px-10">
+    <main className="flex flex-1 flex-col gap-10 px-8 pt-10 pb-10 md:px-14">
       <header>
         {/* The chevron sits in the page's left padding, so the title lines up
             with the other pages' titles. */}
@@ -127,41 +124,34 @@ function CampaignDetails() {
         </div>
       ) : null}
 
-      <section
-        aria-labelledby="traffic-overview"
-        className="mt-5 flex flex-col gap-12.5"
-      >
-        <h2 id="traffic-overview" className="text-2xl leading-4 font-bold">
-          Traffic Overview
-        </h2>
-        <EmailAnalytics data={TEMPLATE_EMAIL_DATA} />
-      </section>
-
-      <hr className="border-border mt-10" />
-
-      <div className="mt-10 grid gap-x-12.5 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        {emails.isPending ? (
-          <TimelineSkeleton />
-        ) : emails.isError ? (
-          <div
-            role="alert"
-            data-testid="timeline-error"
-            className="flex items-center gap-3"
-          >
-            <p className="text-muted-foreground">
-              Couldn&apos;t load this campaign&apos;s emails.
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void emails.refetch()}
+      <div className="-mt-4 grid gap-x-12.5 gap-y-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <CampaignWebTraffic data={TEMPLATE_TRAFFIC_DATA} />
+          {emails.isPending ? (
+            <TimelineSkeleton />
+          ) : emails.isError ? (
+            <div
+              role="alert"
+              data-testid="timeline-error"
+              className="flex items-center gap-3"
             >
-              Try again
-            </Button>
-          </div>
-        ) : (
-          <CampaignTimeline emails={linkedEmails(campaign.data, emails.data)} />
-        )}
+              <p className="text-muted-foreground">
+                Couldn&apos;t load this campaign&apos;s emails.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void emails.refetch()}
+              >
+                Try again
+              </Button>
+            </div>
+          ) : (
+            <CampaignTimeline
+              emails={linkedEmails(campaign.data, emails.data)}
+            />
+          )}
+        </div>
         <CampaignNotes
           key={campaign.data.campaignId}
           campaign={campaign.data}
@@ -215,23 +205,21 @@ function CampaignDetailsSkeleton() {
       aria-busy
       aria-label="Loading campaign"
       data-testid="campaign-loading"
-      className="flex flex-1 flex-col gap-10 px-6 pt-19 pb-10 md:px-10"
+      className="flex flex-1 flex-col gap-10 px-8 pt-10 pb-10 md:px-14"
     >
       <div className="flex flex-col gap-2.5">
         <Skeleton className="h-[2.1875rem] w-80 max-w-full" />
         <Skeleton className="h-6 w-40" />
       </div>
-      <div className="mt-5 flex flex-col gap-12.5">
-        <Skeleton className="h-4 w-48" />
-        {/* The chart card's rendered height: header, 256px chart, legend. */}
-        <Skeleton className="h-[22.6875rem] w-full rounded-[1.25rem]" />
-      </div>
-      <hr className="border-border mt-10" />
-      <div className="mt-10 grid gap-x-12.5 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="lg:-mt-8.5">
-          <TimelineSkeleton />
+      <div className="-mt-4 grid gap-x-12.5 gap-y-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="flex min-w-0 flex-col gap-6">
+          {/* The chart card's rendered height: header, 16rem chart, legend. */}
+          <Skeleton className="h-[22.6875rem] w-full rounded-[1.25rem]" />
+          <div className="lg:-mt-8.5">
+            <TimelineSkeleton />
+          </div>
         </div>
-        <Skeleton className="h-[45.625rem] w-full" />
+        <Skeleton className="h-80 w-full" />
       </div>
     </main>
   );

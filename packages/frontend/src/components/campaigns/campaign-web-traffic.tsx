@@ -1,4 +1,3 @@
-import type { EmailCampaignMetric, EmailCampaignSnapshot } from "@repo/common";
 import { useState } from "react";
 import { Area, AreaChart, CartesianGrid, XAxis } from "recharts";
 import type { ChartConfig } from "@frontend/components/ui/chart.tsx";
@@ -19,18 +18,26 @@ import {
 import { lastDays } from "@frontend/lib/campaignDetails.ts";
 
 /**
- * One day of email engagement. The counts are named after snapshot metrics, so
- * daily totals built from real snapshots can be passed in unchanged.
+ * One day of web traffic driven by a campaign. `date` is a `YYYY-MM-DD`
+ * calendar day. Every conversion comes from a visitor, so `conversions` never
+ * exceeds `visitors`.
  */
-export type EmailAnalyticsDay = { date: string } & Pick<
-  EmailCampaignSnapshot,
-  "uniqOpens" | "uniqClicks"
->;
+export type WebTrafficDay = {
+  date: string;
+  visitors: number;
+  conversions: number;
+};
+
+// Visitors come first so the smaller conversions area is drawn over them.
+const SERIES = ["visitors", "conversions"] as const;
 
 const chartConfig = {
-  uniqOpens: { label: "Unique opens", color: "var(--chart-opens)" },
-  uniqClicks: { label: "Unique clicks", color: "var(--chart-clicks)" },
-} satisfies Partial<Record<EmailCampaignMetric, ChartConfig[string]>>;
+  visitors: { label: "Visitors", color: "var(--chart-visitors)" },
+  conversions: {
+    label: "Conversion events",
+    color: "var(--chart-conversions)",
+  },
+} satisfies Record<(typeof SERIES)[number], ChartConfig[string]>;
 
 const RANGES = {
   "90d": { days: 90, label: "Last 3 months" },
@@ -52,24 +59,26 @@ function formatDay(value: unknown): string {
   );
 }
 
-export function EmailAnalytics({
+export function CampaignWebTraffic({
   data,
 }: {
-  data: readonly EmailAnalyticsDay[];
+  data: readonly WebTrafficDay[];
 }) {
   const [range, setRange] = useState<Range>("90d");
   const visible = lastDays(data, RANGES[range].days);
 
   return (
     <section
-      data-testid="email-analytics"
+      data-testid="campaign-web-traffic"
       className="rounded-[1.25rem] border border-black/20 bg-card"
     >
       <header className="flex flex-wrap items-center gap-2 border-b px-6 py-4">
         <div className="grid flex-1 gap-1">
-          <h3 className="text-2xl leading-none font-bold">Email engagement</h3>
+          <h3 className="text-2xl leading-none font-bold">
+            Campaign Web Traffic
+          </h3>
           <p className="text-muted-foreground text-sm">
-            Unique opens and clicks per day
+            Web Traffic Driven by This Campaign
           </p>
         </div>
         <Select
@@ -81,7 +90,7 @@ export function EmailAnalytics({
           <SelectTrigger
             className="w-40"
             aria-label="Date range"
-            data-testid="email-analytics-range"
+            data-testid="campaign-web-traffic-range"
           >
             <SelectValue />
           </SelectTrigger>
@@ -101,7 +110,7 @@ export function EmailAnalytics({
         >
           <AreaChart data={visible}>
             <defs>
-              {(["uniqOpens", "uniqClicks"] as const).map((key) => (
+              {SERIES.map((key) => (
                 <linearGradient
                   key={key}
                   id={`fill-${key}`}
@@ -141,14 +150,13 @@ export function EmailAnalytics({
                 />
               }
             />
-            {(["uniqOpens", "uniqClicks"] as const).map((key) => (
+            {SERIES.map((key) => (
               <Area
                 key={key}
                 dataKey={key}
-                type="natural"
+                type="monotone"
                 fill={`url(#fill-${key})`}
                 stroke={`var(--color-${key})`}
-                stackId="a"
               />
             ))}
             <ChartLegend content={<ChartLegendContent />} />

@@ -42,7 +42,7 @@ export function PasswordField({
 
   return (
     <div className="md:h-17">
-      {/* "Confirm New Password" is wider than the 194px column, so it spills
+      {/* "Confirm New Password" is wider than the 12.125rem column, so it spills
           into the gap beside it instead of wrapping onto a second line. */}
       <label
         htmlFor={id}

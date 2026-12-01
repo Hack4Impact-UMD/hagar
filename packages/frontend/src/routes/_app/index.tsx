@@ -28,9 +28,9 @@ function Home() {
   return (
     <main
       // Capped to the screen so the header stays put and only the cards
-      // scroll. While customizing, the editor's buttons sit 24px above the
+      // scroll. While customizing, the editor's buttons sit 1.5rem above the
       // bottom.
-      className="flex min-h-0 flex-1 flex-col px-14 pt-[96px] has-data-editing:pb-6"
+      className="flex min-h-0 flex-1 flex-col px-8 pt-10 md:px-14 has-data-editing:pb-6"
     >
       <HomeContent notice={notice} onNotice={setNotice} />
     </main>
@@ -211,7 +211,7 @@ function PageHeader({
     <header className="flex flex-col gap-3">
       <h1
         data-testid="homepage"
-        className="text-[35px] leading-none font-semibold"
+        className="text-[2.1875rem] leading-none font-semibold"
       >
         {view?.name ?? "Dashboards"}
       </h1>
@@ -273,7 +273,7 @@ function ViewDetails({
       {charts.length === 0 ? (
         <p>This view has no cards yet</p>
       ) : (
-        <ul className="grid gap-[50px] md:grid-cols-3">
+        <ul className="grid gap-12.5 md:grid-cols-3">
           {charts.map((chart, i) => (
             <ViewCard
               // oxlint-disable-next-line react/no-array-index-key -- cards have no id and names can repeat; this list never reorders while viewing.

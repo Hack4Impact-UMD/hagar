@@ -30,7 +30,7 @@ export function PhotoPicker({ onPick, children }: PhotoPickerProps) {
         >
           {/* Lucide's `plus`, which is what the Figma uses. The project only
               has Phosphor icons, and this is the only Lucide one needed. The
-              stroke is scaled from the 24px grid so it renders 1.94px wide at
+              stroke is scaled from the 24-unit grid so it renders 0.12rem wide at
               this size. */}
           <svg
             viewBox="0 0 24 24"

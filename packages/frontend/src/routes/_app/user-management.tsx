@@ -55,7 +55,7 @@ function UserManagement() {
 
   return (
     <main className="flex flex-1 flex-col">
-      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 px-6 pt-6 pb-6 md:px-10">
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 px-8 pt-10 pb-6 md:px-14">
         <div>
           <h1
             data-testid="user-management"
@@ -116,7 +116,7 @@ function UserManagement() {
       {view === "pending" ? (
         <PendingUsersTable me={me} reportError={setError} />
       ) : (
-        <div className="flex-1 bg-[#F1DED2] px-6 py-8 md:px-10">
+        <div className="flex-1 bg-[#F1DED2] px-8 py-8 md:px-14">
           <ActiveUsersGrid
             me={me}
             region={region}
