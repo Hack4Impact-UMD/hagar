@@ -1,3 +1,4 @@
+import { Link, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { CampaignRowMenu } from "@frontend/components/campaigns-list/campaign-row-menu.tsx";
 import {
@@ -43,6 +44,8 @@ function CampaignTableRow({
   canEdit: boolean;
 }) {
   const { campaign, status, channels } = row;
+  // Handed to the campaign page so its back button restores these filters.
+  const list = useSearch({ from: "/_app/campaigns" });
   return (
     <TableRow
       data-testid={`campaign-row-${campaign.campaignId}`}
@@ -57,14 +60,14 @@ function CampaignTableRow({
             data-testid={`campaign-color-${campaign.campaignId}`}
             className={`size-2 shrink-0 rounded-full ${CAMPAIGN_COLOR_CLASS[campaign.color]}`}
           />
-          {/* A plain link rather than the router's `Link`, which only accepts
-              routes that exist, and the campaign page has no route yet. */}
-          <a
-            href={`/campaigns/${encodeURIComponent(campaign.campaignId)}`}
+          <Link
+            to="/campaigns/$campaignId"
+            params={{ campaignId: campaign.campaignId }}
+            search={{ from: "campaigns", list }}
             className="min-w-0 truncate text-[0.9375rem] font-semibold text-[#1F1F1F] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
           >
             {campaign.name}
-          </a>
+          </Link>
         </div>
       </TableCell>
       <TableCell
