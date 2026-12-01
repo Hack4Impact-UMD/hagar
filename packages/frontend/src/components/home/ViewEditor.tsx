@@ -12,8 +12,8 @@ import {
   rectSortingStrategy,
   sortableKeyboardCoordinates,
 } from "@dnd-kit/sortable";
-import { PencilSimpleIcon } from "@phosphor-icons/react";
-import { MAX_VIEW_NAME_LENGTH, chartWidth } from "@repo/common";
+import { PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
+import { MAX_VIEW_NAME_LENGTH } from "@repo/common";
 import type { View, ViewShareOption } from "@repo/common";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
@@ -245,15 +245,19 @@ export function ViewEditor({
         </p>
         <div className="row-start-2 flex items-center gap-2.5 justify-self-end">
           {canDelete && (
-            <button
+            <Button
               ref={deleteButton}
               type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Delete view"
+              title="Delete view"
               onClick={() => setDeleteOpen(true)}
               disabled={saving}
-              className="px-1 text-sm font-medium text-destructive hover:underline focus-visible:underline disabled:opacity-50"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
             >
-              Delete view
-            </button>
+              <TrashIcon className="size-5" />
+            </Button>
           )}
           {canShare && (
             <ShareMenu
@@ -302,8 +306,7 @@ export function ViewEditor({
                 <SortableViewCard
                   key={card.id}
                   id={card.id}
-                  name={card.chart.name}
-                  width={chartWidth(card.chart)}
+                  chart={card.chart}
                   edit={{
                     onEdit: () => setDialogTarget(card.id),
                     onRemove: (event) => {

@@ -18,10 +18,11 @@ import {
 } from "@phosphor-icons/react";
 import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Area, AreaChart, CartesianGrid, XAxis } from "recharts";
+import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { useEffect, useId, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Button } from "@frontend/components/ui/button.tsx";
+import { chartCeiling } from "@frontend/lib/chartFormat.ts";
 import { Calendar } from "@frontend/components/ui/calendar.tsx";
 import {
   ChartContainer,
@@ -299,11 +300,35 @@ function ChartEditorForm({
         : skipToken,
     ),
   );
+  // A saved chart's email can fall outside its own range, because a relative
+  // start like "4 weeks ago" moves forward every day. Opening the editor must
+  // not drop it, so it is kept and listed until the user changes the dates.
+  const [keptEmail, setKeptEmail] = useState(() => pickedEmail);
+  const keptMissing =
+    keptEmail !== undefined &&
+    emails.data !== undefined &&
+    !emails.data.some((email) => email.emailCampaignId === keptEmail);
+  // every email sent so far, to find the kept one's name
+  const sentByNow = useQuery(
+    trpc.emails.campaigns.queryOptions(
+      keptMissing ? { sentTo: now.toISOString() } : skipToken,
+    ),
+  );
+  const kept = sentByNow.data?.find(
+    (email) => email.emailCampaignId === keptEmail,
+  );
+  let emailOptions = emails.data;
+  if (keptMissing && emails.data && !sentByNow.isError) {
+    // undefined while loading, so the picker doesn't clear the pick meanwhile
+    emailOptions =
+      sentByNow.data && (kept ? [kept, ...emails.data] : emails.data);
+  }
+  const emailQuery = { ...emails, data: emailOptions };
   // the old pick stays set while a new range loads or if it fails, so only
   // save once the loaded emails still include it
   const emailConfirmed =
     !emailKey ||
-    (emails.data?.some((email) => email.emailCampaignId === pickedEmail) ??
+    (emailOptions?.some((email) => email.emailCampaignId === pickedEmail) ??
       false);
   const listKey = keysOf("LIST")[0];
   const pickedList = listKey && (form.values[listKey] as string | undefined);
@@ -333,11 +358,13 @@ function ChartEditorForm({
       { placeholderData: keepPreviousData },
     ),
   );
-  const setValue = (key: ParamKey, value: unknown) =>
+  const setValue = (key: ParamKey, value: unknown) => {
+    if (FIELDS[key].kind === "DATE") setKeptEmail(undefined);
     setForm((current) => ({
       ...current,
       values: { ...current.values, [key]: value },
     }));
+  };
 
   return (
     <form
@@ -444,7 +471,7 @@ function ChartEditorForm({
 
           {emailKey ? (
             <EmailPicker
-              query={emails}
+              query={emailQuery}
               sentFrom={dates.from}
               sentTo={dates.to}
               ready={datesReady}
@@ -1239,10 +1266,18 @@ function ChartPreview({
             minTickGap={32}
             tickFormatter={(time: number) => format(time, "MMM d")}
           />
+          {/* Hidden, only there to set the headroom above the highest point. */}
+          <YAxis hide domain={[0, chartCeiling]} />
           <ChartTooltip
             content={
               <ChartTooltipContent
-                labelFormatter={(time) => format(Number(time), "MMM d, yyyy")}
+                // The first argument is the series label from the chart config,
+                // not the x value, so the time comes from the hovered point.
+                labelFormatter={(_, payload) =>
+                  typeof payload[0]?.payload?.time === "number"
+                    ? format(payload[0].payload.time, "MMM d, yyyy")
+                    : ""
+                }
               />
             }
           />

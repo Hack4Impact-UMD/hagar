@@ -1,9 +1,4 @@
-import {
-  canDeleteView,
-  canEditView,
-  canShareView,
-  chartWidth,
-} from "@repo/common";
+import { canDeleteView, canEditView, canShareView } from "@repo/common";
 import type { View } from "@repo/common";
 import {
   CaretDownIcon,
@@ -210,14 +205,6 @@ function HomeContent({
       />
     ),
     <>
-      <GenerateReportButton key={selected.viewId} view={selected} />
-      <CustomizeButton
-        // Until the profile loads, nobody is told they lack permission.
-        allowed={canEdit}
-        permissionKnown={me.data !== undefined}
-        opening={startingEdit}
-        onClick={() => void startCustomizing(selected.viewId)}
-      />
       {/* Deleting is otherwise done while customizing, which someone who can
           delete a view but not edit it, like a Global Admin on another
           person's view, can't do. */}
@@ -229,6 +216,14 @@ function HomeContent({
             onDeleted={() => onNotice(`Deleted ${selected.name}.`)}
           />
         )}
+      <GenerateReportButton key={selected.viewId} view={selected} />
+      <CustomizeButton
+        // Until the profile loads, nobody is told they lack permission.
+        allowed={canEdit}
+        permissionKnown={me.data !== undefined}
+        opening={startingEdit}
+        onClick={() => void startCustomizing(selected.viewId)}
+      />
     </>,
     (trigger) => (
       <ViewPicker
@@ -456,8 +451,7 @@ function ViewDetails({
             <ViewCard
               // oxlint-disable-next-line react/no-array-index-key -- cards have no id and names can repeat; this list never reorders while viewing.
               key={i}
-              name={chart.name}
-              width={chartWidth(chart)}
+              chart={chart}
             />
           ))}
           {charts.length === 0 && onAddAnalytic && (
