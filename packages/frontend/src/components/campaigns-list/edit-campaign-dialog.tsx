@@ -11,7 +11,7 @@ import {
 import { cn } from "cn";
 import { useMutation } from "@tanstack/react-query";
 import { Tabs as TabsPrimitive } from "radix-ui";
-import { useId, useState } from "react";
+import { useId, useState, useRef } from "react";
 import { Button } from "@frontend/components/ui/button.tsx";
 import {
   Dialog,
@@ -37,6 +37,7 @@ import {
   hasDetailChanges,
 } from "@frontend/lib/campaign-edit.ts";
 import { LinkedContentTab } from "@frontend/components/campaigns-list/edit-campaign-linked-content.tsx";
+import { DeleteCampaignConfirm } from "@frontend/components/campaigns-list/delete-campaign-confirm.tsx";
 import type { LinkedItemChanges } from "@frontend/lib/campaign-linked-content.ts";
 import {
   hasLinkedItemChanges,
@@ -144,6 +145,7 @@ export function EditCampaignDialog({
           pending={save.isPending}
           error={save.error ? describeSaveError(save.error) : null}
           onSave={(edits) => save.mutate(edits)}
+          onDeleted={() => onOpenChange(false)}
         />
       </DialogContent>
     </Dialog>
@@ -155,13 +157,17 @@ function EditCampaignBody({
   pending,
   error,
   onSave,
+  onDeleted,
 }: {
   campaign: Campaign;
   pending: boolean;
   error: string | null;
   onSave: (edits: CampaignEdits) => void;
+  onDeleted: () => void;
 }) {
   const [tab, setTab] = useState<EditCampaignTab>("details");
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const deleteRef = useRef<HTMLButtonElement>(null);
   const [form, setForm] = useState(() => campaignDetailsForm(campaign));
   const [linked, setLinked] = useState<LinkedItem[]>(
     () => campaign.linkedItems,
@@ -175,113 +181,129 @@ function EditCampaignBody({
     update !== null && (detailsChanged || hasLinkedItemChanges(links));
 
   return (
-    <TabsPrimitive.Root
-      asChild
-      value={tab}
-      onValueChange={(next) => setTab(next as EditCampaignTab)}
-    >
-      <form
-        className="flex min-h-0 flex-1 flex-col"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (canSave && !pending) {
-            onSave({ details: detailsChanged ? update : null, links });
-          }
-        }}
+    <>
+      <TabsPrimitive.Root
+        asChild
+        value={tab}
+        onValueChange={(next) => setTab(next as EditCampaignTab)}
       >
-        <DialogHeader className="gap-6 px-8 pt-8">
-          <DialogTitle className="text-2xl leading-normal font-medium text-black">
-            Edit Campaign
-          </DialogTitle>
-          <TabsPrimitive.List className="-mx-8 flex gap-7 border-b border-[#E5E5E5] px-8">
-            <TabsPrimitive.Trigger value="details" className={TAB_TRIGGER}>
-              Details
-            </TabsPrimitive.Trigger>
-            <TabsPrimitive.Trigger
-              value="linked"
-              data-testid="edit-campaign-linked-tab"
-              className={`${TAB_TRIGGER} inline-flex items-center gap-2`}
-            >
-              Linked content
-              <span className="rounded-full bg-[#F9F6F1] px-2 text-xs leading-5 text-[#6B6B6B] in-data-[state=active]:bg-primary in-data-[state=active]:text-primary-foreground">
-                {campaign.linkedItems.length}
-              </span>
-            </TabsPrimitive.Trigger>
-          </TabsPrimitive.List>
-        </DialogHeader>
-
-        <TabsPrimitive.Content
-          value="details"
-          className="min-h-0 flex-1 overflow-y-auto px-8 py-6 outline-none"
+        <form
+          className="flex min-h-0 flex-1 flex-col"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (canSave && !pending) {
+              onSave({ details: detailsChanged ? update : null, links });
+            }
+          }}
         >
-          <fieldset disabled={pending}>
-            <DetailsFields
-              form={form}
-              onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
-            />
-          </fieldset>
-        </TabsPrimitive.Content>
-        <TabsPrimitive.Content
-          value="linked"
-          className="min-h-0 flex-1 overflow-y-auto px-8 py-6 outline-none"
-        >
-          <fieldset disabled={pending}>
-            <LinkedContentTab linked={linked} onChange={setLinked} />
-          </fieldset>
-        </TabsPrimitive.Content>
+          <DialogHeader className="gap-6 px-8 pt-8">
+            <DialogTitle className="text-2xl leading-normal font-medium text-black">
+              Edit Campaign
+            </DialogTitle>
+            <TabsPrimitive.List className="-mx-8 flex gap-7 border-b border-[#E5E5E5] px-8">
+              <TabsPrimitive.Trigger value="details" className={TAB_TRIGGER}>
+                Details
+              </TabsPrimitive.Trigger>
+              <TabsPrimitive.Trigger
+                value="linked"
+                data-testid="edit-campaign-linked-tab"
+                className={`${TAB_TRIGGER} inline-flex items-center gap-2`}
+              >
+                Linked content
+                <span className="rounded-full bg-[#F9F6F1] px-2 text-xs leading-5 text-[#6B6B6B] in-data-[state=active]:bg-primary in-data-[state=active]:text-primary-foreground">
+                  {campaign.linkedItems.length}
+                </span>
+              </TabsPrimitive.Trigger>
+            </TabsPrimitive.List>
+          </DialogHeader>
 
-        {error ? (
-          <p
-            role="alert"
-            data-testid="edit-campaign-error"
-            className="px-8 pb-3 text-sm leading-normal text-destructive"
+          <TabsPrimitive.Content
+            value="details"
+            className="min-h-0 flex-1 overflow-y-auto px-8 py-6 outline-none"
           >
-            {error}
-          </p>
-        ) : null}
+            <fieldset disabled={pending}>
+              <DetailsFields
+                form={form}
+                onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
+              />
+            </fieldset>
+          </TabsPrimitive.Content>
+          <TabsPrimitive.Content
+            value="linked"
+            className="min-h-0 flex-1 overflow-y-auto px-8 py-6 outline-none"
+          >
+            <fieldset disabled={pending}>
+              <LinkedContentTab linked={linked} onChange={setLinked} />
+            </fieldset>
+          </TabsPrimitive.Content>
 
-        <DialogFooter className="items-center border-t border-[#E5E5E5] px-8 py-6 sm:justify-between">
-          {/* Keeps its slot on both tabs so Cancel and Save don't shift. */}
-          <div>
-            {tab === "details" ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={pending}
-                data-testid="edit-campaign-delete"
-                className="text-sm text-destructive hover:bg-destructive/10 hover:text-destructive"
-              >
-                Delete campaign
-              </Button>
-            ) : null}
-          </div>
-          <div className="flex gap-2">
-            <DialogClose asChild>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={pending}
-                className="rounded-sm border-primary bg-white text-sm text-primary hover:bg-primary/10 hover:text-primary"
-              >
-                Cancel
-              </Button>
-            </DialogClose>
-            <Button
-              type="submit"
-              size="sm"
-              disabled={!canSave || pending}
-              data-testid="edit-campaign-save"
-              className="min-w-36 rounded-sm bg-primary text-sm text-primary-foreground hover:bg-primary/90"
+          {error ? (
+            <p
+              role="alert"
+              data-testid="edit-campaign-error"
+              className="px-8 pb-3 text-sm leading-normal text-destructive"
             >
-              {pending ? <CircleNotchIcon className="animate-spin" /> : null}
-              Save
-            </Button>
-          </div>
-        </DialogFooter>
-      </form>
-    </TabsPrimitive.Root>
+              {error}
+            </p>
+          ) : null}
+
+          <DialogFooter className="items-center border-t border-[#E5E5E5] px-8 py-6 sm:justify-between">
+            {/* Keeps its slot on both tabs so Cancel and Save don't shift. */}
+            <div>
+              {tab === "details" ? (
+                <Button
+                  ref={deleteRef}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => setConfirmingDelete(true)}
+                  data-testid="edit-campaign-delete"
+                  className="text-sm text-destructive hover:bg-destructive/10 hover:text-destructive"
+                >
+                  Delete campaign
+                </Button>
+              ) : null}
+            </div>
+            <div className="flex gap-2">
+              <DialogClose asChild>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={pending}
+                  className="rounded-sm border-primary bg-white text-sm text-primary hover:bg-primary/10 hover:text-primary"
+                >
+                  Cancel
+                </Button>
+              </DialogClose>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={!canSave || pending}
+                data-testid="edit-campaign-save"
+                className="min-w-36 rounded-sm bg-primary text-sm text-primary-foreground hover:bg-primary/90"
+              >
+                {pending ? <CircleNotchIcon className="animate-spin" /> : null}
+                Save
+              </Button>
+            </div>
+          </DialogFooter>
+        </form>
+      </TabsPrimitive.Root>
+      <DeleteCampaignConfirm
+        campaign={campaign}
+        open={confirmingDelete}
+        onOpenChange={setConfirmingDelete}
+        // Back to the Delete button on cancel. After a delete the edit dialog
+        // closes too and its own focus handling takes over.
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          deleteRef.current?.focus();
+        }}
+        onDeleted={onDeleted}
+      />
+    </>
   );
 }
 
