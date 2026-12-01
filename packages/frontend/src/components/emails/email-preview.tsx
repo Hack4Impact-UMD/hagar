@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
 import {
   EmailCard,
   EmailCardTitle,
@@ -11,16 +12,18 @@ import { emailContentOptions } from "@frontend/lib/emailContent.ts";
 export function EmailPreview({
   name,
   contentPath,
+  className,
 }: {
   name: string;
   contentPath: string;
+  className?: string;
 }) {
   const content = useQuery(emailContentOptions(contentPath));
 
   return (
     <EmailCard
       data-testid="email-preview"
-      className="flex min-h-[40rem] flex-col gap-5"
+      className={cn("flex min-h-[40rem] flex-col gap-5", className)}
     >
       <EmailCardTitle>Email Preview</EmailCardTitle>
       {content.isPending ? (
