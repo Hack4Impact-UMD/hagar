@@ -217,24 +217,37 @@ function PageHeader({
   view: View | undefined;
   children?: ReactNode;
 }) {
+  const subtitle =
+    view?.charts.length === 0
+      ? "Add an analytic to get started"
+      : `Showing ${view?.charts.length} analytics in ${view?.name} view.`;
+
   return (
+    // A name up to the length limit would otherwise wrap or run off the page,
+    // so the title and subtitle cut off with an ellipsis and keep the full
+    // text in a hover tooltip. The vertical padding, cancelled by the negative
+    // margin, keeps the clipping from cutting off letter tails.
     <header className="flex flex-col gap-3">
       <h1
         data-testid="homepage"
-        className="text-[2.1875rem] leading-none font-semibold"
+        title={view?.name}
+        className="-my-1 truncate py-1 text-[2.1875rem] leading-none font-semibold"
       >
         {view?.name ?? "Dashboards"}
       </h1>
       <div className="flex min-h-8 items-center justify-between gap-4">
         {view && (
-          <p className="text-2xl leading-none font-medium text-muted-foreground">
-            {view.charts.length === 0
-              ? "Add an analytic to get started"
-              : `Showing ${view.charts.length} analytics in ${view.name} view.`}
+          <p
+            title={subtitle}
+            className="-my-1 min-w-0 truncate py-1 text-2xl leading-none font-medium text-muted-foreground"
+          >
+            {subtitle}
           </p>
         )}
         {children && (
-          <div className="ml-auto flex items-center gap-2.5">{children}</div>
+          <div className="ml-auto flex shrink-0 items-center gap-2.5">
+            {children}
+          </div>
         )}
       </div>
       <Separator className="mt-4" />

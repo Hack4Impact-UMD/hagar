@@ -1,3 +1,4 @@
+import { MAX_VIEW_NAME_LENGTH } from "@repo/common";
 import { useMutation } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Button } from "@frontend/components/ui/button.tsx";
@@ -37,7 +38,6 @@ export function NewViewDialog({
   });
 
   const cleaned = cleanName(name);
-  const tooLong = name.trim().length > 500;
 
   function handleOpenChange(next: boolean) {
     onOpenChange(next);
@@ -69,15 +69,10 @@ export function NewViewDialog({
               id={`${id}-name`}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              aria-invalid={tooLong}
+              maxLength={MAX_VIEW_NAME_LENGTH}
             />
           </div>
 
-          {tooLong && (
-            <p className="text-sm text-destructive">
-              Name must be 500 characters or fewer.
-            </p>
-          )}
           {create.isError && (
             <p role="alert" className="text-sm text-destructive">
               Couldn&apos;t create the view. Try again.

@@ -13,7 +13,7 @@ import {
   sortableKeyboardCoordinates,
 } from "@dnd-kit/sortable";
 import { PencilSimpleIcon } from "@phosphor-icons/react";
-import { chartWidth } from "@repo/common";
+import { MAX_VIEW_NAME_LENGTH, chartWidth } from "@repo/common";
 import type { ChartDefinition, View, ViewShareOption } from "@repo/common";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
@@ -216,10 +216,13 @@ export function ViewEditor({
                   // Without this, the input's default width of about 20
                   // characters would widen the field past the name.
                   size={1}
+                  // The name is checked against the same limit as the server.
+                  maxLength={MAX_VIEW_NAME_LENGTH}
+                  title={draft.name}
                   disabled={saving}
                   aria-invalid={nameProblem !== null}
                   aria-describedby={nameProblem ? nameErrorId : undefined}
-                  className="col-start-1 row-start-1 w-full min-w-0 bg-transparent outline-none disabled:opacity-50"
+                  className="col-start-1 row-start-1 w-full min-w-0 bg-transparent text-ellipsis outline-none disabled:opacity-50"
                 />
               </span>
               <PencilSimpleIcon
