@@ -4,6 +4,18 @@ on:
   pull_request:
     branches:
       - main
+  # Caches written by a PR run are only readable from that PR. Running on
+  # main as well saves them on the default branch, where every PR can read them.
+  push:
+    branches:
+      - main
+
+# A newer push to the same PR makes the in-flight run's result irrelevant.
+# Runs on main are never cancelled so each merge commit still gets its own
+# result and its caches get saved.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NODE_VERSION: "24"
@@ -88,7 +100,44 @@ jobs:
           distribution: temurin
           java-version: "21"
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+
+      # Cache keys use the resolved tool versions rather than a hash of the
+      # whole lockfile, so unrelated dependency bumps don't evict the caches.
+      - name: Resolve tool versions
+        id: versions
+        run: |
+          playwright=$(sed -nE "s/^  '@playwright\/test@([^']+)':.*/\1/p" pnpm-lock.yaml | head -1)
+          firebase_tools=$(sed -nE "s/^  firebase-tools@([^:(]+):.*/\1/p" pnpm-lock.yaml | head -1)
+          # An empty version would collapse the cache key to one shared across
+          # all versions, silently restoring a mismatched browser or emulator.
+          if [ -z "$playwright" ] || [ -z "$firebase_tools" ]; then
+            echo "::error::Could not resolve versions from pnpm-lock.yaml (playwright='$playwright', firebase-tools='$firebase_tools')"
+            exit 1
+          fi
+          echo "playwright=$playwright" >> "$GITHUB_OUTPUT"
+          echo "firebase-tools=$firebase_tools" >> "$GITHUB_OUTPUT"
+
+      # firebase-tools downloads the Firestore/Storage emulator JARs on first
+      # start; without this cache that happens on every run.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-${{ steps.versions.outputs.firebase-tools }}
+
+      # The browser build must match the Playwright version exactly, hence the
+      # version in the key.
+      - uses: actions/cache@v4
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.versions.outputs.playwright }}
+
+      - if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      # Only the browser binary is cached; its apt system libraries still
+      # have to be installed on every runner.
+      - if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
       # No Firebase credentials are needed: `.firebaserc` uses a `demo-`
       # project, so the emulators run fully offline.
       - run: pnpm test:e2e
