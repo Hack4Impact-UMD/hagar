@@ -96,3 +96,41 @@ export function linkedItemChanges(
 export function hasLinkedItemChanges(changes: LinkedItemChanges): boolean {
   return changes.add.length > 0 || changes.remove.length > 0;
 }
+
+const includesItem = (list: readonly LinkedItem[], item: LinkedItem) =>
+  list.some((other) => isSameLinkedItem(other, item));
+
+/**
+ * The live links with the user's unsaved adds and removes applied. Keeping the
+ * user's changes apart from the live list means a link another editor adds
+ * while the dialog is open stays, instead of looking like one the user removed.
+ */
+export function applyLinkedItemChanges(
+  live: readonly LinkedItem[],
+  pending: LinkedItemChanges,
+): LinkedItem[] {
+  return [
+    ...live.filter((item) => !includesItem(pending.remove, item)),
+    ...pending.add.filter((item) => !includesItem(live, item)),
+  ];
+}
+
+/**
+ * Folds one more add or remove into the pending changes. Undoing a pending
+ * change cancels it rather than recording the opposite one.
+ */
+export function combineLinkedItemChanges(
+  pending: LinkedItemChanges,
+  step: LinkedItemChanges,
+): LinkedItemChanges {
+  return {
+    add: [
+      ...pending.add.filter((item) => !includesItem(step.remove, item)),
+      ...step.add.filter((item) => !includesItem(pending.remove, item)),
+    ],
+    remove: [
+      ...pending.remove.filter((item) => !includesItem(step.add, item)),
+      ...step.remove.filter((item) => !includesItem(pending.add, item)),
+    ],
+  };
+}

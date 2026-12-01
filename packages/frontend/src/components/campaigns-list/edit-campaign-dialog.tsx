@@ -1,4 +1,4 @@
-import type { Campaign, UpdateCampaignInput, LinkedItem } from "@repo/common";
+import type { Campaign, UpdateCampaignInput } from "@repo/common";
 import {
   MAX_CAMPAIGN_NAME_LENGTH,
   MAX_CAMPAIGN_NOTES_LENGTH,
@@ -32,14 +32,16 @@ import { refreshCampaigns } from "@frontend/components/campaigns-list/refresh-ca
 import type { CampaignDetailsForm } from "@frontend/lib/campaign-edit.ts";
 import {
   addUtmCode,
-  campaignDetailsForm,
   detailsUpdate,
+  editedDetailsForm,
   hasDetailChanges,
 } from "@frontend/lib/campaign-edit.ts";
 import { LinkedContentTab } from "@frontend/components/campaigns-list/edit-campaign-linked-content.tsx";
 import { DeleteCampaignConfirm } from "@frontend/components/campaigns-list/delete-campaign-confirm.tsx";
 import type { LinkedItemChanges } from "@frontend/lib/campaign-linked-content.ts";
 import {
+  applyLinkedItemChanges,
+  combineLinkedItemChanges,
   hasLinkedItemChanges,
   linkedItemChanges,
 } from "@frontend/lib/campaign-linked-content.ts";
@@ -168,10 +170,18 @@ function EditCampaignBody({
   const [tab, setTab] = useState<EditCampaignTab>("details");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const deleteRef = useRef<HTMLButtonElement>(null);
-  const [form, setForm] = useState(() => campaignDetailsForm(campaign));
-  const [linked, setLinked] = useState<LinkedItem[]>(
-    () => campaign.linkedItems,
+  // Only the user's own edits are kept. The campaign list can refetch while
+  // the dialog is open, and everything shown is worked out from the live
+  // campaign, so another editor's saved changes aren't written back over.
+  const [detailEdits, setDetailEdits] = useState<Partial<CampaignDetailsForm>>(
+    {},
   );
+  const [linkEdits, setLinkEdits] = useState<LinkedItemChanges>({
+    add: [],
+    remove: [],
+  });
+  const form = editedDetailsForm(campaign, detailEdits);
+  const linked = applyLinkedItemChanges(campaign.linkedItems, linkEdits);
   // Compared with the live campaign, so after a partial save only what didn't
   // stick counts as a change.
   const update = detailsUpdate(campaign.campaignId, form);
@@ -224,7 +234,9 @@ function EditCampaignBody({
             <fieldset disabled={pending}>
               <DetailsFields
                 form={form}
-                onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
+                onChange={(patch) =>
+                  setDetailEdits((prev) => ({ ...prev, ...patch }))
+                }
               />
             </fieldset>
           </TabsPrimitive.Content>
@@ -233,7 +245,17 @@ function EditCampaignBody({
             className="min-h-0 flex-1 overflow-y-auto px-8 py-6 outline-none"
           >
             <fieldset disabled={pending}>
-              <LinkedContentTab linked={linked} onChange={setLinked} />
+              <LinkedContentTab
+                linked={linked}
+                onChange={(next) =>
+                  setLinkEdits((prev) =>
+                    combineLinkedItemChanges(
+                      prev,
+                      linkedItemChanges(linked, next),
+                    ),
+                  )
+                }
+              />
             </fieldset>
           </TabsPrimitive.Content>
 
