@@ -109,6 +109,11 @@
      Separate from --chart-1..5 so other shadcn charts keep their colors. */
   --chart-conversions: #12b76a;
   --chart-visitors: #ffa800;
+  /* Email analytics (Figma): one color per rate, shared by the key metrics
+     dots and the rates chart. */
+  --chart-open-rate: #71adeb;
+  --chart-click-rate: #d2ae5f;
+  --chart-ctor: #b994e0;
   --radius: 0.625rem;
   /* Figma "FINAL NAV" background. */
   --sidebar: #f9f6f1;
@@ -151,6 +156,11 @@
   --chart-5: oklch(0.269 0 0);
   --chart-conversions: #12b76a;
   --chart-visitors: #ffa800;
+  /* Email analytics (Figma): one color per rate, shared by the key metrics
+     dots and the rates chart. */
+  --chart-open-rate: #71adeb;
+  --chart-click-rate: #d2ae5f;
+  --chart-ctor: #b994e0;
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: var(--primary);
