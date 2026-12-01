@@ -203,7 +203,7 @@ const SLIDE_PIXELS_PER_SECOND = 90;
  * CSS can't turn a distance into a time, so the duration is set from the
  * measured overflow, which makes every name slide at the same speed: a fixed
  * time would send a long title across the page far faster than a short name
- * crosses a card.
+ * crosses a card. The way back needs no reading, so it takes half that time.
  */
 export function SlidingText({ children }: { children: string }) {
   return (
@@ -214,7 +214,10 @@ export function SlidingText({ children }: { children: string }) {
           if (!inner || !outer) return;
           const update = () => {
             const overflow = Math.max(0, inner.offsetWidth - outer.clientWidth);
-            inner.style.transitionDuration = `${overflow / SLIDE_PIXELS_PER_SECOND}s`;
+            inner.style.setProperty(
+              "--slide-duration",
+              `${overflow / SLIDE_PIXELS_PER_SECOND}s`,
+            );
           };
           // The room changes with the window and while a menu settles to its
           // width, so it is measured again whenever either box resizes.
@@ -223,7 +226,7 @@ export function SlidingText({ children }: { children: string }) {
           observer.observe(outer);
           return () => observer.disconnect();
         }}
-        className="inline-block transition-transform ease-in-out group-hover/slide:[translate:min(0px,calc(100cqw_-_100%))] group-focus-visible/slide:[translate:min(0px,calc(100cqw_-_100%))] group-data-[highlighted]/slide:[translate:min(0px,calc(100cqw_-_100%))]"
+        className="inline-block transition-transform ease-in-out [transition-duration:calc(var(--slide-duration)*0.5)] group-hover/slide:[transition-duration:var(--slide-duration)] group-hover/slide:[translate:min(0px,calc(100cqw_-_100%))] group-focus-visible/slide:[transition-duration:var(--slide-duration)] group-focus-visible/slide:[translate:min(0px,calc(100cqw_-_100%))] group-data-[highlighted]/slide:[transition-duration:var(--slide-duration)] group-data-[highlighted]/slide:[translate:min(0px,calc(100cqw_-_100%))]"
       >
         {children}
       </span>
