@@ -1,8 +1,8 @@
 import type { LinkedItem, UserRegion } from "@repo/common";
-import { isSameLinkedItem, nowUtc, userRegions } from "@repo/common";
+import { isSameLinkedItem, userRegions } from "@repo/common";
 import { MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { useId, useMemo, useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@frontend/components/ui/button.tsx";
 import { Input } from "@frontend/components/ui/input.tsx";
 import {
@@ -16,11 +16,7 @@ import type {
   LinkedContent,
   LinkedContentFilters,
 } from "@frontend/lib/campaign-linked-content.ts";
-import {
-  describeLinkedItems,
-  filterLinkedContent,
-  searchUnlinked,
-} from "@frontend/lib/campaign-linked-content.ts";
+import { describeLinkedItems, searchUnlinked } from "@frontend/lib/campaign-linked-content.ts";
 import { CHANNEL_LABELS, channels } from "@frontend/lib/campaign-list.ts";
 import { trpc } from "@frontend/lib/trpc.ts";
 
@@ -31,8 +27,9 @@ const shortDate = new Intl.DateTimeFormat("en-US", {
 
 const PILL =
   "rounded-full border border-[#D9D4CE] bg-white px-2.5 py-0.5 text-[0.8125rem] text-[#1F1F1F]";
+// As tall as the search box beside them.
 const FILTER_TRIGGER =
-  "h-9 w-auto gap-2 rounded-md border-[#D9D4CE] px-3 text-sm text-[#1F1F1F] shadow-none";
+  "h-10 w-auto gap-2 rounded-md border-[#D9D4CE] px-3 text-sm text-[#1F1F1F] shadow-none data-[size=default]:h-10";
 
 function subtitle(content: LinkedContent) {
   return [
@@ -45,16 +42,26 @@ function subtitle(content: LinkedContent) {
 
 export function LinkedContentTab({
   linked,
+  campaignRegion,
+  sentTo,
   onChange,
 }: {
   linked: LinkedItem[];
+  /** The region the search starts out limited to, or "ALL" for none. */
+  campaignRegion: UserRegion | "ALL";
+  /**
+   * The end of the range of emails to offer. The dialog sets it once, so this
+   * shares the dialog's own emails query instead of fetching them again.
+   */
+  sentTo: string;
   onChange: (next: LinkedItem[]) => void;
 }) {
-  const now = useMemo(() => nowUtc(), []);
-  const emails = useQuery(trpc.emails.campaigns.queryOptions({ sentTo: now }));
+  const emails = useQuery(trpc.emails.campaigns.queryOptions({ sentTo }));
   const [query, setQuery] = useState("");
+  // These narrow the search results for adding content. They don't affect the
+  // list of what is already linked.
   const [filters, setFilters] = useState<LinkedContentFilters>({
-    region: "ALL",
+    region: campaignRegion,
     channel: "ALL",
   });
   const id = useId();
@@ -82,35 +89,89 @@ export function LinkedContentTab({
   }
 
   const content = describeLinkedItems(linked, emails.data);
-  const visible = filterLinkedContent(content, filters);
-  const results = searchUnlinked(emails.data, linked, query);
+  const results = searchUnlinked(emails.data, linked, query, filters);
+  const filtering = filters.region !== "ALL" || filters.channel !== "ALL";
   const remove = (item: LinkedItem) =>
     onChange(linked.filter((other) => !isSameLinkedItem(other, item)));
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="relative">
-        <label htmlFor={`${id}-search`} className="sr-only">
-          Search to add more content
-        </label>
-        <MagnifyingGlassIcon
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#6B6B6B]"
-        />
-        <Input
-          id={`${id}-search`}
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          // The whole dialog is one form, so Enter here would otherwise save.
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.preventDefault();
-          }}
-          placeholder="Search to add more content"
-          autoComplete="off"
-          data-testid="linked-content-search"
-          className="h-10 rounded-md border-[#D9D4CE] pl-9 text-sm shadow-none md:text-sm"
-        />
+      {/* The results list hangs from this row, so it is as wide as the search
+          box and the filters together. */}
+      <div className="relative flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <label htmlFor={`${id}-search`} className="sr-only">
+            Search to add more content
+          </label>
+          <MagnifyingGlassIcon
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#6B6B6B]"
+          />
+          <Input
+            id={`${id}-search`}
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            // The whole dialog is one form, so Enter here would otherwise save.
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.preventDefault();
+            }}
+            placeholder="Search to add more content"
+            autoComplete="off"
+            data-testid="linked-content-search"
+            className="h-10 rounded-md border-[#D9D4CE] pl-9 text-sm shadow-none md:text-sm"
+          />
+        </div>
+        <Select
+          value={filters.region}
+          onValueChange={(region) =>
+            setFilters((prev) => ({
+              ...prev,
+              region: region as LinkedContentFilters["region"],
+            }))
+          }
+        >
+          <SelectTrigger
+            aria-label="Filter search by region"
+            data-testid="linked-content-region-filter"
+            className={FILTER_TRIGGER}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            <SelectItem value="ALL">All regions</SelectItem>
+            {userRegions.map((region: UserRegion) => (
+              <SelectItem key={region} value={region}>
+                {region}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={filters.channel}
+          onValueChange={(channel) =>
+            setFilters((prev) => ({
+              ...prev,
+              channel: channel as LinkedContentFilters["channel"],
+            }))
+          }
+        >
+          <SelectTrigger
+            aria-label="Filter search by channel"
+            data-testid="linked-content-channel-filter"
+            className={FILTER_TRIGGER}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            <SelectItem value="ALL">All channels</SelectItem>
+            {channels.map((channel) => (
+              <SelectItem key={channel} value={channel}>
+                {CHANNEL_LABELS[channel]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {query.trim() === "" ? null : (
           <ul
             aria-label="Search results"
@@ -119,6 +180,7 @@ export function LinkedContentTab({
             {results.length === 0 ? (
               <li className="px-3 py-2 text-sm text-[#6B6B6B]">
                 No matching content
+                {filtering ? ". Check the region and channel filters." : null}
               </li>
             ) : (
               results.map((result) => (
@@ -151,74 +213,20 @@ export function LinkedContentTab({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold text-[#1F1F1F]">
-          Linked ({linked.length})
-        </h3>
-        <div className="flex gap-2">
-          <Select
-            value={filters.region}
-            onValueChange={(region) =>
-              setFilters((prev) => ({
-                ...prev,
-                region: region as LinkedContentFilters["region"],
-              }))
-            }
-          >
-            <SelectTrigger
-              aria-label="Filter by region"
-              className={FILTER_TRIGGER}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper">
-              <SelectItem value="ALL">Region</SelectItem>
-              {userRegions.map((region: UserRegion) => (
-                <SelectItem key={region} value={region}>
-                  {region}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select
-            value={filters.channel}
-            onValueChange={(channel) =>
-              setFilters((prev) => ({
-                ...prev,
-                channel: channel as LinkedContentFilters["channel"],
-              }))
-            }
-          >
-            <SelectTrigger
-              aria-label="Filter by channel"
-              className={FILTER_TRIGGER}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper">
-              <SelectItem value="ALL">Channel</SelectItem>
-              {channels.map((channel) => (
-                <SelectItem key={channel} value={channel}>
-                  {CHANNEL_LABELS[channel]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
+      <h3 className="text-sm font-semibold text-[#1F1F1F]">
+        Linked ({linked.length})
+      </h3>
 
-      {visible.length === 0 ? (
+      {content.length === 0 ? (
         <p className="rounded-md border border-dashed border-[#D9D4CE] px-4 py-6 text-center text-sm text-[#6B6B6B]">
-          {linked.length === 0
-            ? "Nothing linked yet. Search above to add content."
-            : "No linked content matches these filters."}
+          Nothing linked yet. Search above to add content.
         </p>
       ) : (
         <ul
           data-testid="linked-content-list"
           className="divide-y divide-[#ECE8E3] rounded-md border border-[#ECE8E3]"
         >
-          {visible.map((entry) => (
+          {content.map((entry) => (
             <li
               key={`${entry.item.type}:${entry.item.id}`}
               className="flex items-center gap-4 px-5 py-3.5"

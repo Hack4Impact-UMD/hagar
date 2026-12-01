@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { NotFound } from "@frontend/components/NotFound.tsx";
+import { usePublishedPageTitle } from "@frontend/lib/dataPageTitle.ts";
 import { DEFAULT_HEAD } from "@frontend/lib/pageTitle.ts";
 import { queryClient, trpc } from "@frontend/lib/trpc.ts";
 import { redirectFor } from "@frontend/lib/userFlow.ts";
@@ -50,11 +51,16 @@ function RootLayout() {
         .findLast((meta) => meta?.title)?.title,
   });
 
+  // A page that titles itself from loaded data, like a campaign's name,
+  // publishes it here; until then the route's own title shows.
+  const published = usePublishedPageTitle();
+  const shown = published ?? title;
+
   // Set directly because rendering a `<title>` makes React swap the element on
   // every navigation, and not every browser updates the tab for that.
   useEffect(() => {
-    if (title) document.title = title;
-  }, [title]);
+    if (shown) document.title = shown;
+  }, [shown]);
 
   return <Outlet />;
 }

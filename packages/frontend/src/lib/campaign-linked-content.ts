@@ -50,17 +50,34 @@ export function describeLinkedItems(
   });
 }
 
-/** Unlinked emails whose name contains `query`, newest first. */
+/**
+ * Links to every email that carries any of `codes`. Codes match exactly, as
+ * they do on a campaign, so codes that differ only in case are different.
+ */
+export function linksForUtmCodes(
+  emails: readonly EmailCampaignSummary[],
+  codes: readonly string[],
+): LinkedItem[] {
+  return emails
+    .filter((email) => email.utmCodes.some((code) => codes.includes(code)))
+    .map((email) => emailContent(email).item);
+}
+
+/**
+ * Unlinked emails whose name contains `query` and that pass `filters`, newest
+ * first. The filters narrow what the search offers; they don't touch what is
+ * already linked.
+ */
 export function searchUnlinked(
   emails: readonly EmailCampaignSummary[],
   linked: readonly LinkedItem[],
   query: string,
+  filters: LinkedContentFilters,
   limit = 8,
 ): LinkedContent[] {
   const needle = query.trim().toLowerCase();
   if (needle === "") return [];
-  return emails
-    .map(emailContent)
+  return filterLinkedContent(emails.map(emailContent), filters)
     .filter(
       (content) =>
         content.title.toLowerCase().includes(needle) &&

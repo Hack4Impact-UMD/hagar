@@ -16,6 +16,7 @@ import {
   CHANNEL_LABELS,
   STATUS_DOT_CLASS,
 } from "@frontend/lib/campaign-list.ts";
+import { CAMPAIGN_COLOR_CLASS } from "@frontend/lib/campaign-colors.ts";
 import { formatDateRange } from "@frontend/lib/listFilters.ts";
 import type { SortDirection } from "@frontend/lib/listFilters.ts";
 
@@ -47,15 +48,24 @@ function CampaignTableRow({
       data-testid={`campaign-row-${campaign.campaignId}`}
       className="relative h-21.25 border-[#ECE8E3] hover:bg-[#FBFAF8]"
     >
-      <TableCell className={`${CELL_PADDING} truncate`}>
-        {/* A plain link rather than the router's `Link`, which only accepts
-            routes that exist, and the campaign page has no route yet. */}
-        <a
-          href={`/campaigns/${encodeURIComponent(campaign.campaignId)}`}
-          className="text-[0.9375rem] font-semibold text-[#1F1F1F] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
-        >
-          {campaign.name}
-        </a>
+      <TableCell className={CELL_PADDING}>
+        <div className="flex items-center gap-2">
+          {/* The color the campaign is drawn in on the calendar. The name
+              says everything the dot does, so it is hidden from screen readers. */}
+          <span
+            aria-hidden="true"
+            data-testid={`campaign-color-${campaign.campaignId}`}
+            className={`size-2 shrink-0 rounded-full ${CAMPAIGN_COLOR_CLASS[campaign.color]}`}
+          />
+          {/* A plain link rather than the router's `Link`, which only accepts
+              routes that exist, and the campaign page has no route yet. */}
+          <a
+            href={`/campaigns/${encodeURIComponent(campaign.campaignId)}`}
+            className="min-w-0 truncate text-[0.9375rem] font-semibold text-[#1F1F1F] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+          >
+            {campaign.name}
+          </a>
+        </div>
       </TableCell>
       <TableCell
         className={`${CELL_PADDING} truncate text-[0.9375rem] text-[#6B6B6B]`}

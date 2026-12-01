@@ -59,8 +59,8 @@ describe("campaignStatus", () => {
   const status = (start: number, end: number) =>
     campaignStatus({ startDate: day(start), endDate: day(end) }, TODAY);
 
-  it("is Draft until the start day", () => {
-    expect(status(1, 10)).toBe("Draft");
+  it("is Not Started until the start day", () => {
+    expect(status(1, 10)).toBe("Not Started");
   });
 
   it("is Active from the start day through the end day", () => {
@@ -79,13 +79,13 @@ describe("formatDateRange", () => {
 
   it("writes the year once when both ends share it", () => {
     expect(format("2026-10-02T00:00:00.000Z", "2026-12-15T00:00:00.000Z")).toBe(
-      "Oct 2 â€“ Dec 15, 2026",
+      "Oct 2 – Dec 15, 2026",
     );
   });
 
   it("writes both years when the range crosses into a new year", () => {
     expect(format("2025-12-20T00:00:00.000Z", "2026-01-05T00:00:00.000Z")).toBe(
-      "Dec 20, 2025 â€“ Jan 5, 2026",
+      "Dec 20, 2025 – Jan 5, 2026",
     );
   });
 
@@ -171,7 +171,7 @@ describe("filterCampaigns", () => {
   });
 
   it("matches any of the chosen statuses", () => {
-    expect(ids({ statuses: ["Active", "Draft"] })).toEqual([
+    expect(ids({ statuses: ["Active", "Not Started"] })).toEqual([
       "active",
       "upcoming",
     ]);

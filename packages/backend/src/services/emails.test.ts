@@ -51,21 +51,29 @@ const EMAILS = {
     name: "March newsletter",
     region: "US",
     platform: "Klaviyo",
+    utmCodes: ["spring", "newsletter"],
     sentAt: SENT.march,
   }),
   april: email({
     name: "April appeal",
     region: "Canada",
     platform: "MailChimp",
+    utmCodes: ["spring"],
     sentAt: SENT.april,
   }),
   may: email({
     name: "May update",
     region: "US",
     platform: "Campaign_Monitor",
+    utmCodes: [],
     sentAt: SENT.may,
   }),
-  unsent: email({ name: "No send time", region: "US", platform: "Klaviyo" }),
+  unsent: email({
+    name: "No send time",
+    region: "US",
+    platform: "Klaviyo",
+    utmCodes: ["spring"],
+  }),
 };
 
 const LISTS = {
@@ -116,12 +124,13 @@ const admin = actor("Local Admin");
 
 /** What `emails.campaigns` should return for an email. */
 function summaryOf(id: keyof typeof EMAILS): EmailCampaignSummary {
-  const { name, region, platform } = EMAILS[id];
+  const { name, region, platform, utmCodes } = EMAILS[id];
   return {
     emailCampaignId: id,
     name,
     region,
     platform,
+    utmCodes,
     ...(id in SENT ? { sentAt: SENT[id as keyof typeof SENT] } : {}),
   };
 }
@@ -160,7 +169,12 @@ describe("listEmailCampaigns", () => {
     const { db } = fakeFirestore({
       "email-campaigns": {
         ...EMAILS,
-        zebra: email({ name: "Zebra", region: "US", platform: "Klaviyo" }),
+        zebra: email({
+          name: "Zebra",
+          region: "US",
+          platform: "Klaviyo",
+          utmCodes: [],
+        }),
       },
     });
 

@@ -1,17 +1,22 @@
-import type { Campaign, UpdateCampaignInput } from "@repo/common";
+import type {
+  Campaign,
+  CreateCampaignInput,
+  LinkedItem,
+  UpdateCampaignInput,
+} from "@repo/common";
 import {
   MAX_CAMPAIGN_NAME_LENGTH,
-  MAX_CAMPAIGN_NOTES_LENGTH,
+  isSameLinkedItem,
+  nowUtc,
 } from "@repo/common";
 import {
   CircleNotchIcon,
   WarningCircleIcon,
   XIcon,
 } from "@phosphor-icons/react";
-import { cn } from "cn";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Tabs as TabsPrimitive } from "radix-ui";
-import { useId, useState, useRef } from "react";
+import { useId, useMemo, useState, useRef } from "react";
 import { Button } from "@frontend/components/ui/button.tsx";
 import {
   Dialog,
@@ -24,6 +29,7 @@ import {
 import { Input } from "@frontend/components/ui/input.tsx";
 import {
   CampaignColorSelect,
+  CampaignRegionSelect,
   FIELD_BOX,
   FIELD_LABEL,
   UTM_CODE_MAX_LENGTH,
@@ -35,6 +41,7 @@ import {
   detailsUpdate,
   editedDetailsForm,
   hasDetailChanges,
+  newCampaignInput,
 } from "@frontend/lib/campaign-edit.ts";
 import { LinkedContentTab } from "@frontend/components/campaigns-list/edit-campaign-linked-content.tsx";
 import { DeleteCampaignConfirm } from "@frontend/components/campaigns-list/delete-campaign-confirm.tsx";
@@ -44,6 +51,7 @@ import {
   combineLinkedItemChanges,
   hasLinkedItemChanges,
   linkedItemChanges,
+  linksForUtmCodes,
 } from "@frontend/lib/campaign-linked-content.ts";
 import { errorCode, queryClient, trpc, client } from "@frontend/lib/trpc.ts";
 
@@ -61,19 +69,21 @@ function describeSaveError(error: unknown) {
     case "NOT_FOUND":
       return "This campaign or one of its linked emails no longer exists.";
     case "BAD_REQUEST":
-      return "Check the title, dates and UTM codes, then try again.";
+      return "Check the title, region and dates, then try again.";
     default:
       return "Couldn't save the campaign. Please try again.";
   }
 }
 
-function refreshAfterSave(campaignId: string) {
+function refreshAfterSave(campaignId?: string) {
   return Promise.all([
     refreshCampaigns(),
     // The campaign page reads one campaign rather than the list.
-    queryClient.invalidateQueries({
-      queryKey: trpc.campaigns.get.queryKey({ campaignId }),
-    }),
+    campaignId === undefined
+      ? undefined
+      : queryClient.invalidateQueries({
+          queryKey: trpc.campaigns.get.queryKey({ campaignId }),
+        }),
   ]);
 }
 
@@ -82,6 +92,15 @@ type CampaignEdits = {
   details: UpdateCampaignInput | null;
   links: LinkedItemChanges;
 };
+
+type SaveRequest =
+  | { kind: "edit"; edits: CampaignEdits }
+  | {
+      kind: "create";
+      input: CreateCampaignInput;
+      form: CampaignDetailsForm;
+      linked: LinkedItem[];
+    };
 
 // Details save in one call. Links each have their own procedure, so a failure
 // partway leaves the earlier changes saved. The refresh after any outcome shows
@@ -98,31 +117,61 @@ async function saveCampaignEdits(campaignId: string, edits: CampaignEdits) {
   }
 }
 
-// Opened from a menu item (list page) or a button (campaign page), so the
-// caller owns `open` rather than this rendering its own trigger.
+/**
+ * Adds a campaign when `campaign` is null, and edits it otherwise. Opened from
+ * a button or a menu item, so the caller owns `open` rather than this
+ * rendering its own trigger.
+ */
 export function EditCampaignDialog({
   campaign,
   open,
   onOpenChange,
   onCloseAutoFocus,
+  onDeleted,
 }: {
-  campaign: Campaign;
+  campaign: Campaign | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus?: (event: Event) => void;
+  /** Runs after the campaign is deleted from the dialog, once it has closed. */
+  onDeleted?: () => void;
 }) {
+  // The campaign an add made, kept so that if the links or UTM codes then
+  // fail to save, the next Save finishes them on that campaign instead of
+  // adding a second one. The dialog is then editing it.
+  const [created, setCreated] = useState<Campaign | null>(null);
+  const editing = campaign ?? created;
+
+  const close = () => {
+    setCreated(null);
+    onOpenChange(false);
+  };
+
   const save = useMutation({
-    mutationFn: (edits: CampaignEdits) =>
-      saveCampaignEdits(campaign.campaignId, edits),
+    mutationFn: async (request: SaveRequest) => {
+      if (request.kind === "edit") {
+        if (!editing) throw new Error("Nothing to edit.");
+        return saveCampaignEdits(editing.campaignId, request.edits);
+      }
+      // Adding takes the basics; everything else goes on the new campaign
+      // afterwards, as an edit of it.
+      const made = await client.campaigns.create.mutate(request.input);
+      setCreated(made);
+      const update = detailsUpdate(made, request.form);
+      await saveCampaignEdits(made.campaignId, {
+        details: update && hasDetailChanges(update) ? update : null,
+        links: { add: request.linked, remove: [] },
+      });
+    },
     // Waiting on the refresh keeps Save pending until the list shows the
     // new values.
     onSuccess: async () => {
-      await refreshAfterSave(campaign.campaignId);
-      onOpenChange(false);
+      await refreshAfterSave(editing?.campaignId);
+      close();
     },
     // Some changes may have saved before the failure, and a NOT_FOUND may
     // mean the campaign was deleted, so the list behind needs refreshing.
-    onError: () => void refreshAfterSave(campaign.campaignId),
+    onError: () => void refreshAfterSave(editing?.campaignId),
   });
 
   return (
@@ -131,7 +180,10 @@ export function EditCampaignDialog({
       onOpenChange={(next) => {
         // Escape and the overlay would otherwise close it mid-save.
         if (save.isPending) return;
-        if (!next) save.reset();
+        if (!next) {
+          save.reset();
+          setCreated(null);
+        }
         onOpenChange(next);
       }}
     >
@@ -143,11 +195,14 @@ export function EditCampaignDialog({
       >
         {/* Content unmounts on close, so each open starts from the saved campaign. */}
         <EditCampaignBody
-          campaign={campaign}
+          campaign={editing}
           pending={save.isPending}
           error={save.error ? describeSaveError(save.error) : null}
-          onSave={(edits) => save.mutate(edits)}
-          onDeleted={() => onOpenChange(false)}
+          onSave={(request) => save.mutate(request)}
+          onDeleted={() => {
+            close();
+            onDeleted?.();
+          }}
         />
       </DialogContent>
     </Dialog>
@@ -161,10 +216,11 @@ function EditCampaignBody({
   onSave,
   onDeleted,
 }: {
-  campaign: Campaign;
+  /** Null while adding a campaign that doesn't exist yet. */
+  campaign: Campaign | null;
   pending: boolean;
   error: string | null;
-  onSave: (edits: CampaignEdits) => void;
+  onSave: (request: SaveRequest) => void;
   onDeleted: () => void;
 }) {
   const [tab, setTab] = useState<EditCampaignTab>("details");
@@ -181,14 +237,59 @@ function EditCampaignBody({
     remove: [],
   });
   const form = editedDetailsForm(campaign, detailEdits);
-  const linked = applyLinkedItemChanges(campaign.linkedItems, linkEdits);
+  const linked = applyLinkedItemChanges(campaign?.linkedItems ?? [], linkEdits);
+  // Loaded here, not just on the Linked content tab, so a UTM code typed on
+  // the Details tab can find its emails. The tab shares this query.
+  const sentTo = useMemo(() => nowUtc(), []);
+  const emails = useQuery(trpc.emails.campaigns.queryOptions({ sentTo }));
+  const [utmNotice, setUtmNotice] = useState<string | null>(null);
+
+  const changeDetails = (patch: Partial<CampaignDetailsForm>) => {
+    setDetailEdits((prev) => ({ ...prev, ...patch }));
+    if (patch.utmCodes === undefined) return;
+
+    // Adding a code links everything that carries it. They are pending links
+    // like any other, so they can be unlinked before Save.
+    const added = patch.utmCodes.filter((code) => !form.utmCodes.includes(code));
+    const matches = linksForUtmCodes(emails.data ?? [], added).filter(
+      (item) => !linked.some((other) => isSameLinkedItem(other, item)),
+    );
+    if (matches.length > 0) {
+      setLinkEdits((prev) =>
+        combineLinkedItemChanges(
+          prev,
+          linkedItemChanges(linked, [...linked, ...matches]),
+        ),
+      );
+    }
+    setUtmNotice(
+      matches.length === 0
+        ? null
+        : `Added ${matches.length} ${matches.length === 1 ? "email" : "emails"} with this code to Linked content.`,
+    );
+  };
   // Compared with the live campaign, so after a partial save only what didn't
-  // stick counts as a change.
-  const update = detailsUpdate(campaign.campaignId, form);
-  const detailsChanged = update !== null && hasDetailChanges(campaign, update);
-  const links = linkedItemChanges(campaign.linkedItems, linked);
-  const canSave =
-    update !== null && (detailsChanged || hasLinkedItemChanges(links));
+  // stick counts as a change. A campaign being added has nothing to compare
+  // with: it saves once it has the basics.
+  const update = campaign ? detailsUpdate(campaign, form) : null;
+  const detailsChanged = update !== null && hasDetailChanges(update);
+  const links = linkedItemChanges(campaign?.linkedItems ?? [], linked);
+  const input = campaign ? null : newCampaignInput(form);
+  const canSave = campaign
+    ? update !== null && (detailsChanged || hasLinkedItemChanges(links))
+    : input !== null;
+
+  const submit = () => {
+    if (!canSave || pending) return;
+    if (campaign) {
+      onSave({
+        kind: "edit",
+        edits: { details: detailsChanged ? update : null, links },
+      });
+    } else if (input) {
+      onSave({ kind: "create", input, form, linked });
+    }
+  };
 
   return (
     <>
@@ -201,14 +302,12 @@ function EditCampaignBody({
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
-            if (canSave && !pending) {
-              onSave({ details: detailsChanged ? update : null, links });
-            }
+            submit();
           }}
         >
           <DialogHeader className="gap-6 px-8 pt-8">
             <DialogTitle className="text-2xl leading-normal font-medium text-black">
-              Edit Campaign
+              {campaign ? "Edit Campaign" : "Add Campaign"}
             </DialogTitle>
             <TabsPrimitive.List className="-mx-8 flex gap-7 border-b border-[#E5E5E5] px-8">
               <TabsPrimitive.Trigger value="details" className={TAB_TRIGGER}>
@@ -234,9 +333,8 @@ function EditCampaignBody({
             <fieldset disabled={pending}>
               <DetailsFields
                 form={form}
-                onChange={(patch) =>
-                  setDetailEdits((prev) => ({ ...prev, ...patch }))
-                }
+                utmNotice={utmNotice}
+                onChange={changeDetails}
               />
             </fieldset>
           </TabsPrimitive.Content>
@@ -247,6 +345,8 @@ function EditCampaignBody({
             <fieldset disabled={pending}>
               <LinkedContentTab
                 linked={linked}
+                campaignRegion={form.region === "" ? "ALL" : form.region}
+                sentTo={sentTo}
                 onChange={(next) =>
                   setLinkEdits((prev) =>
                     combineLinkedItemChanges(
@@ -272,7 +372,7 @@ function EditCampaignBody({
           <DialogFooter className="items-center border-t border-[#E5E5E5] px-8 py-6 sm:justify-between">
             {/* Keeps its slot on both tabs so Cancel and Save don't shift. */}
             <div>
-              {tab === "details" ? (
+              {tab === "details" && campaign ? (
                 <Button
                   ref={deleteRef}
                   type="button"
@@ -307,33 +407,37 @@ function EditCampaignBody({
                 className="min-w-36 rounded-sm bg-primary text-sm text-primary-foreground hover:bg-primary/90"
               >
                 {pending ? <CircleNotchIcon className="animate-spin" /> : null}
-                Save
+                {campaign ? "Save" : "Add Campaign"}
               </Button>
             </div>
           </DialogFooter>
         </form>
       </TabsPrimitive.Root>
-      <DeleteCampaignConfirm
-        campaign={campaign}
-        open={confirmingDelete}
-        onOpenChange={setConfirmingDelete}
-        // Back to the Delete button on cancel. After a delete the edit dialog
-        // closes too and its own focus handling takes over.
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          deleteRef.current?.focus();
-        }}
-        onDeleted={onDeleted}
-      />
+      {campaign ? (
+        <DeleteCampaignConfirm
+          campaign={campaign}
+          open={confirmingDelete}
+          onOpenChange={setConfirmingDelete}
+          // Back to the Delete button on cancel. After a delete the edit dialog
+          // closes too and its own focus handling takes over.
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            deleteRef.current?.focus();
+          }}
+          onDeleted={onDeleted}
+        />
+      ) : null}
     </>
   );
 }
 
 function DetailsFields({
   form,
+  utmNotice,
   onChange,
 }: {
   form: CampaignDetailsForm;
+  utmNotice: string | null;
   onChange: (patch: Partial<CampaignDetailsForm>) => void;
 }) {
   const id = useId();
@@ -366,24 +470,16 @@ function DetailsFields({
         </div>
       </div>
 
-      <label
-        htmlFor={`${id}-notes`}
-        className={cn(FIELD_LABEL, "text-[#6B6B6B]")}
-      >
-        Description
-        <textarea
-          id={`${id}-notes`}
-          rows={4}
-          maxLength={MAX_CAMPAIGN_NOTES_LENGTH}
-          value={form.notes}
-          onChange={(event) => onChange({ notes: event.target.value })}
-          placeholder="Describe the goal of this campaign"
-          data-testid="edit-campaign-notes"
-          className="min-h-24 resize-y rounded-md border border-[#D9D4CE] px-3 py-2 text-sm text-[#60646C] outline-none placeholder:text-[#6B6B6B] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
-        />
-      </label>
-
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
+        <div className={FIELD_LABEL}>
+          <span id={`${id}-region`}>Region</span>
+          <CampaignRegionSelect
+            value={form.region}
+            onChange={(region) => onChange({ region })}
+            labelledBy={`${id}-region`}
+            testId="edit-campaign-region"
+          />
+        </div>
         <label htmlFor={`${id}-start`} className={FIELD_LABEL}>
           Start date
           <Input
@@ -420,6 +516,7 @@ function DetailsFields({
 
       <UtmCodesField
         codes={form.utmCodes}
+        notice={utmNotice}
         onChange={(utmCodes) => onChange({ utmCodes })}
       />
     </div>
@@ -428,9 +525,12 @@ function DetailsFields({
 
 function UtmCodesField({
   codes,
+  notice,
   onChange,
 }: {
   codes: string[];
+  /** What adding the last code did, such as how many emails it linked. */
+  notice: string | null;
   onChange: (codes: string[]) => void;
 }) {
   const id = useId();
@@ -497,6 +597,15 @@ function UtmCodesField({
             </li>
           ))}
         </ul>
+      ) : null}
+
+      {notice ? (
+        <output
+          data-testid="edit-campaign-utm-notice"
+          className="block text-xs text-[#6B6B6B]"
+        >
+          {notice}
+        </output>
       ) : null}
 
       {error ? (

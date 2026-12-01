@@ -66,12 +66,19 @@ describe("campaign ids and names", () => {
   });
 
   it("reject a name with only whitespace, but keep the name as written", () => {
+    // Everything but the name is valid, so only the name can fail.
+    const rest = {
+      region: "US",
+      color: "Blue",
+      startDate: stored.startDate,
+      endDate: stored.endDate,
+    };
     for (const blank of [" ", "\t\n", "   "]) {
-      expect(createCampaignInput({ name: blank, region: "US" })).toBeInstanceOf(
+      expect(createCampaignInput({ ...rest, name: blank })).toBeInstanceOf(
         type.errors,
       );
     }
-    const padded = { name: "  Spring launch ", region: "US" };
+    const padded = { ...rest, name: "  Spring launch " };
     expect(createCampaignInput(padded)).toEqual(padded);
   });
 });
@@ -236,7 +243,6 @@ describe("updateCampaignInput", () => {
   const input = {
     campaignId: "c-1",
     name: "Spring launch",
-    notes: "",
     color: "Blue",
     startDate: "2024-05-01T00:00:00.000Z",
     endDate: "2024-06-30T00:00:00.000Z",
@@ -250,7 +256,20 @@ describe("updateCampaignInput", () => {
     );
   });
 
-  it("rejects an end date before the start date", () => {
+  it("accepts any subset of the details, so untouched ones aren't sent", () => {
+    expect(updateCampaignInput({ campaignId: "c-1" })).not.toBeInstanceOf(
+      type.errors,
+    );
+    expect(
+      updateCampaignInput({ campaignId: "c-1", color: "Pink" }),
+    ).not.toBeInstanceOf(type.errors);
+    // Checked against the stored start date by the service instead.
+    expect(
+      updateCampaignInput({ campaignId: "c-1", endDate: input.endDate }),
+    ).not.toBeInstanceOf(type.errors);
+  });
+
+  it("rejects an end date before the start date when both are sent", () => {
     expect(
       updateCampaignInput({ ...input, endDate: "2024-04-30T00:00:00.000Z" }),
     ).toBeInstanceOf(type.errors);
@@ -262,8 +281,8 @@ describe("updateCampaignInput", () => {
     ).toBeInstanceOf(type.errors);
   });
 
-  it("rejects fields that can't be edited", () => {
-    expect(updateCampaignInput({ ...input, region: "US" })).toBeInstanceOf(
+  it("rejects fields that have their own procedures", () => {
+    expect(updateCampaignInput({ ...input, notes: "x" })).toBeInstanceOf(
       type.errors,
     );
     expect(updateCampaignInput({ ...input, linkedItems: [] })).toBeInstanceOf(

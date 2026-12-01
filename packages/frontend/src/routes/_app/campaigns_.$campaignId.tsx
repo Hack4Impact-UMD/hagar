@@ -1,9 +1,11 @@
+import type { Campaign } from "@repo/common";
 import { isActive, nowUtc } from "@repo/common";
-import { CaretLeftIcon } from "@phosphor-icons/react";
+import { CaretLeftIcon, NotePencilIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
+import { EditCampaignDialog } from "@frontend/components/campaigns-list/edit-campaign-dialog.tsx";
 import { CampaignNotes } from "@frontend/components/campaigns/campaign-notes.tsx";
 import { NotFound } from "@frontend/components/NotFound.tsx";
 import { CampaignTimeline } from "@frontend/components/campaigns/campaign-timeline.tsx";
@@ -12,7 +14,9 @@ import type { WebTrafficDay } from "@frontend/components/campaigns/campaign-web-
 import { Button } from "@frontend/components/ui/button.tsx";
 import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
 import { linkedEmails } from "@frontend/lib/campaignDetails.ts";
-import { trpc } from "@frontend/lib/trpc.ts";
+import { useDataPageTitle } from "@frontend/lib/dataPageTitle.ts";
+import { pageTitle } from "@frontend/lib/pageTitle.ts";
+import { queryClient, trpc } from "@frontend/lib/trpc.ts";
 
 /**
  * One campaign. The trailing `_` on `campaigns_` keeps this page out of the
@@ -21,6 +25,9 @@ import { trpc } from "@frontend/lib/trpc.ts";
  * be linked to.
  */
 export const Route = createFileRoute("/_app/campaigns_/$campaignId")({
+  // Until the campaign loads, and if it can't. The page then titles itself with
+  // the campaign's name.
+  head: () => pageTitle("Campaign"),
   component: CampaignDetails,
 });
 
@@ -50,6 +57,8 @@ function CampaignDetails() {
   const sentTo = useMemo(() => nowUtc(), []);
 
   const campaign = useQuery(trpc.campaigns.get.queryOptions({ campaignId }));
+  // Follows renames, including ones made from the edit dialog.
+  useDataPageTitle(campaign.data?.name);
   // Every email sent so far; the campaign's own are picked out below.
   const emails = useQuery(trpc.emails.campaigns.queryOptions({ sentTo }));
   // Already cached by the root route's guard, so this resolves immediately.
@@ -87,14 +96,15 @@ function CampaignDetails() {
       <header>
         {/* The chevron sits in the page's left padding, so the title lines up
             with the other pages' titles. */}
-        <div className="relative">
+        <div className="relative flex items-start justify-between gap-4">
           <BackToCampaigns />
           <h1
             data-testid="campaign-name"
-            className="text-[2.1875rem] leading-none font-bold break-words"
+            className="min-w-0 text-[2.1875rem] leading-none font-bold break-words"
           >
             {campaign.data.name}
           </h1>
+          {canEdit ? <EditCampaignButton campaign={campaign.data} /> : null}
         </div>
         <p
           data-testid="campaign-region"
@@ -159,6 +169,49 @@ function CampaignDetails() {
         />
       </div>
     </main>
+  );
+}
+
+// The same dialog as the campaign list's row menu. Only render it for people
+// who can edit.
+function EditCampaignButton({ campaign }: { campaign: Campaign }) {
+  const [editing, setEditing] = useState(false);
+  const navigate = useNavigate();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  return (
+    <>
+      <Button
+        ref={buttonRef}
+        type="button"
+        data-testid="edit-campaign-button"
+        onClick={() => setEditing(true)}
+        className="shrink-0 cursor-pointer gap-2 rounded-md bg-primary px-3.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+      >
+        <NotePencilIcon aria-hidden className="size-5" />
+        Edit Campaign
+      </Button>
+      <EditCampaignDialog
+        campaign={campaign}
+        open={editing}
+        onOpenChange={setEditing}
+        // Opened from a plain button rather than a Trigger, so Radix has
+        // nowhere to send focus back to on close.
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          buttonRef.current?.focus();
+        }}
+        onDeleted={() => {
+          // Dropped so going back doesn't show the deleted campaign from cache.
+          queryClient.removeQueries({
+            queryKey: trpc.campaigns.get.queryKey({
+              campaignId: campaign.campaignId,
+            }),
+          });
+          void navigate({ to: "/campaigns" });
+        }}
+      />
+    </>
   );
 }
 

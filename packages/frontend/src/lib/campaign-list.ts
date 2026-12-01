@@ -3,14 +3,14 @@ import { customWindow, dateWindow } from "@frontend/lib/listFilters.ts";
 import type { DateFilter, SortDirection } from "@frontend/lib/listFilters.ts";
 import { campaignDateToDay, localDay } from "@frontend/lib/campaign-dates.ts";
 
-export const campaignStatuses = ["Active", "Ended", "Draft"] as const;
+export const campaignStatuses = ["Active", "Not Started", "Ended"] as const;
 export type CampaignStatus = (typeof campaignStatuses)[number];
 
 /** The dot drawn beside a status in the table and in the Status filter. */
 export const STATUS_DOT_CLASS: Record<CampaignStatus, string> = {
-  Active: "bg-[#5EB1EF]",
-  Ended: "bg-[#30A46C]",
-  Draft: "bg-[#D6AE51]",
+  Active: "bg-[#30A46C]",
+  "Not Started": "bg-[#D6AE51]",
+  Ended: "bg-[#5EB1EF]",
 };
 
 export type Channel = LinkedItem["type"];
@@ -22,16 +22,17 @@ export const CHANNEL_LABELS: Record<Channel, string> = {
 export const channels = Object.keys(CHANNEL_LABELS) as Channel[];
 
 /**
- * Draft: starts after `today`. Active: `today` is between the start and end
- * days, both included. Ended: the end day has passed. `today` is the viewer's
- * own calendar day, so a campaign doesn't end early for anyone behind UTC.
+ * Not Started: starts after `today`. Active: `today` is between the start and
+ * end days, both included. Ended: the end day has passed. `today` is the
+ * viewer's own calendar day, so a campaign doesn't end early for anyone behind
+ * UTC.
  */
 export function campaignStatus(
   campaign: Pick<Campaign, "startDate" | "endDate">,
   today: string,
 ): CampaignStatus {
   // Days as YYYY-MM-DD compare in date order.
-  if (today < campaignDateToDay(campaign.startDate)) return "Draft";
+  if (today < campaignDateToDay(campaign.startDate)) return "Not Started";
   if (today > campaignDateToDay(campaign.endDate)) return "Ended";
   return "Active";
 }
