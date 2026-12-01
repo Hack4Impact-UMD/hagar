@@ -43,6 +43,28 @@ describe("campaign procedure inputs", () => {
   });
 });
 
+describe("campaign ids and names", () => {
+  it("reject ids Firestore would throw on, so they never reach `.doc()`", () => {
+    const item = { type: "EMAIL", id: "email-1" };
+    for (const bad of ["a/b", ".", "..", "__id__"]) {
+      expect(getCampaignInput({ campaignId: bad })).toBeInstanceOf(type.errors);
+      expect(
+        linkedItemInput({ campaignId: "c-1", item: { ...item, id: bad } }),
+      ).toBeInstanceOf(type.errors);
+    }
+  });
+
+  it("reject a name with only whitespace, but keep the name as written", () => {
+    for (const blank of [" ", "\t\n", "   "]) {
+      expect(createCampaignInput({ name: blank, region: "US" })).toBeInstanceOf(
+        type.errors,
+      );
+    }
+    const padded = { name: "  Spring launch ", region: "US" };
+    expect(createCampaignInput(padded)).toEqual(padded);
+  });
+});
+
 describe("campaign list edits", () => {
   const email1 = { type: "EMAIL", id: "email-1" } as const;
   const email2 = { type: "EMAIL", id: "email-2" } as const;

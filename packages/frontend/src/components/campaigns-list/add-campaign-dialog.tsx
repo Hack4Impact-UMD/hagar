@@ -1,5 +1,5 @@
 import type { UserRegion } from "@repo/common";
-import { userRegions } from "@repo/common";
+import { MAX_CAMPAIGN_NAME_LENGTH, userRegions } from "@repo/common";
 import { CircleNotchIcon, PlusCircleIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { useId, useState } from "react";
@@ -23,9 +23,6 @@ import {
 } from "@frontend/components/ui/select.tsx";
 import { trpc } from "@frontend/lib/trpc.ts";
 import { refreshCampaigns } from "@frontend/components/campaigns-list/refresh-campaigns.ts";
-
-// Matches the cap on `name` in `storedCampaign`, so the backend never has to reject a name the form let through.
-const NAME_MAX_LENGTH = 500;
 
 const FIELD_LABEL = "flex flex-col gap-1.5 text-sm text-[#464646]";
 const FIELD_BOX =
@@ -123,7 +120,7 @@ function AddCampaignForm({
           <Input
             id={`${id}-name`}
             required
-            maxLength={NAME_MAX_LENGTH}
+            maxLength={MAX_CAMPAIGN_NAME_LENGTH}
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="e.g. Year-End Giving Appeal"
