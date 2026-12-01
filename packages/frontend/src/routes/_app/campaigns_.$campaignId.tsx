@@ -13,6 +13,7 @@ import { CampaignWebTraffic } from "@frontend/components/campaigns/campaign-web-
 import type { WebTrafficDay } from "@frontend/components/campaigns/campaign-web-traffic.tsx";
 import { Button } from "@frontend/components/ui/button.tsx";
 import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
+import { currentYearMonth, parseMonth } from "@frontend/lib/calendarMonth.ts";
 import { linkedEmails } from "@frontend/lib/campaignDetails.ts";
 import { useDataPageTitle } from "@frontend/lib/dataPageTitle.ts";
 import { pageTitle } from "@frontend/lib/pageTitle.ts";
@@ -28,6 +29,14 @@ export const Route = createFileRoute("/_app/campaigns_/$campaignId")({
   // Until the campaign loads, and if it can't. The page then titles itself with
   // the campaign's name.
   head: () => pageTitle("Campaign"),
+  // Where the visitor came from, so the back button returns there. Anything
+  // unrecognised falls back to the campaign list.
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { from?: "calendar"; month?: string } =>
+    search.from === "calendar"
+      ? { from: "calendar", month: parseMonth(search.month) }
+      : {},
   component: CampaignDetails,
 });
 
@@ -53,6 +62,7 @@ const TEMPLATE_TRAFFIC_DATA: WebTrafficDay[] = Array.from(
 
 function CampaignDetails() {
   const { campaignId } = Route.useParams();
+  const { from, month } = Route.useSearch();
   // Fixed per visit so the query key, and with it the cache entry, stays put.
   const sentTo = useMemo(() => nowUtc(), []);
 
@@ -97,14 +107,20 @@ function CampaignDetails() {
         {/* The chevron sits in the page's left padding, so the title lines up
             with the other pages' titles. */}
         <div className="relative flex items-start justify-between gap-4">
-          <BackToCampaigns />
+          <BackButton from={from} month={month} />
           <h1
             data-testid="campaign-name"
             className="min-w-0 text-[2.1875rem] leading-none font-bold break-words"
           >
             {campaign.data.name}
           </h1>
-          {canEdit ? <EditCampaignButton campaign={campaign.data} /> : null}
+          {canEdit ? (
+            <EditCampaignButton
+              campaign={campaign.data}
+              from={from}
+              month={month}
+            />
+          ) : null}
         </div>
         <p
           data-testid="campaign-region"
@@ -174,7 +190,15 @@ function CampaignDetails() {
 
 // The same dialog as the campaign list's row menu. Only render it for people
 // who can edit.
-function EditCampaignButton({ campaign }: { campaign: Campaign }) {
+function EditCampaignButton({
+  campaign,
+  from,
+  month,
+}: {
+  campaign: Campaign;
+  from: BackTarget["from"];
+  month: BackTarget["month"];
+}) {
   const [editing, setEditing] = useState(false);
   const navigate = useNavigate();
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -208,22 +232,48 @@ function EditCampaignButton({ campaign }: { campaign: Campaign }) {
               campaignId: campaign.campaignId,
             }),
           });
-          void navigate({ to: "/campaigns" });
+          if (from === "calendar") {
+            void navigate({
+              to: "/calendar",
+              search: { month: month ?? currentYearMonth() },
+            });
+          } else {
+            void navigate({ to: "/campaigns" });
+          }
         }}
       />
     </>
   );
 }
 
-function BackToCampaigns() {
+type BackTarget = { from?: "calendar"; month?: string };
+
+function BackButton({ from, month }: BackTarget) {
+  const className =
+    "text-muted-foreground hover:text-foreground absolute top-2.25 -left-7.75 rounded-md";
+  const icon = <CaretLeftIcon aria-hidden className="size-6" />;
+
+  if (from === "calendar") {
+    return (
+      <Link
+        to="/calendar"
+        search={{ month: month ?? currentYearMonth() }}
+        aria-label="Back to calendar"
+        data-testid="back-to-calendar"
+        className={className}
+      >
+        {icon}
+      </Link>
+    );
+  }
   return (
     <Link
       to="/campaigns"
       aria-label="Back to campaigns"
       data-testid="back-to-campaigns"
-      className="text-muted-foreground hover:text-foreground absolute top-2.25 -left-7.75 rounded-md"
+      className={className}
     >
-      <CaretLeftIcon aria-hidden className="size-6" />
+      {icon}
     </Link>
   );
 }
