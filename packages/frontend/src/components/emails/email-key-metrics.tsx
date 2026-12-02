@@ -40,7 +40,10 @@ export function EmailKeyMetrics({
       {stats === null ? (
         <NoEmailStats />
       ) : (
-        <dl className="mt-6 divide-y">
+        // One set of columns for every row, so the counts and rates line up
+        // down the card. Each column is at least as wide as its widest text,
+        // so nothing wraps onto a second line.
+        <dl className="mt-6 grid grid-cols-[1.75rem_minmax(max-content,1fr)_minmax(max-content,1fr)_max-content] gap-x-8 divide-y text-base whitespace-nowrap">
           <MetricRow
             icon={<UsersIcon aria-hidden className="size-6" />}
             label="Total Recipients"
@@ -82,7 +85,7 @@ function MetricRow({
   rate?: string;
 }) {
   return (
-    <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-x-4 py-6 text-base">
+    <div className="col-span-full grid grid-cols-subgrid items-center py-6">
       <span className="flex justify-center">{icon}</span>
       <dt>{label}</dt>
       <dd className="font-semibold tabular-nums">{count}</dd>
