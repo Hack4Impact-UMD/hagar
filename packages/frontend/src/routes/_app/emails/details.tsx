@@ -59,7 +59,10 @@ function EmailDetails({ emailCampaignId }: { emailCampaignId: string }) {
   const stats = emailCampaignStats(email.data);
 
   return (
-    <main className="flex flex-1 flex-col gap-10 px-8 pt-10 pb-10 md:px-14">
+    // Side by side, the page fits the window rather than scrolling: the
+    // preview and the key metrics take whatever height is left, and the email
+    // scrolls inside its own frame. Stacked on narrower screens, it scrolls.
+    <main className="flex flex-1 flex-col gap-10 px-8 pt-10 pb-10 md:px-14 xl:min-h-0">
       <header>
         {/* The chevron sits in the page's left padding, so the title lines up
             with the other pages' titles. */}
@@ -77,19 +80,19 @@ function EmailDetails({ emailCampaignId }: { emailCampaignId: string }) {
         </p>
       </header>
 
-      <div className="grid gap-5 xl:grid-cols-2 xl:grid-rows-[auto_1fr]">
+      <div className="grid gap-5 xl:min-h-0 xl:flex-1 xl:grid-cols-2">
         <EmailPreview
           name={email.data.name}
           contentPath={email.data.contentPath}
-          // Spans both rows so it is as tall as the two cards beside it.
-          className="xl:row-span-2"
         />
-        <EmailKeyMetrics stats={stats} />
-        <EmailRatesChart
-          name={email.data.name}
-          sentAt={email.data.sentAt}
-          stats={stats}
-        />
+        <div className="flex flex-col gap-5">
+          <EmailKeyMetrics stats={stats} className="xl:flex-1" />
+          <EmailRatesChart
+            name={email.data.name}
+            sentAt={email.data.sentAt}
+            stats={stats}
+          />
+        </div>
       </div>
     </main>
   );
@@ -144,10 +147,12 @@ function EmailDetailsSkeleton() {
         <Skeleton className="h-[2.1875rem] w-80 max-w-full" />
         <Skeleton className="h-6 w-[32rem] max-w-full" />
       </div>
-      <div className="grid gap-5 xl:grid-cols-2 xl:grid-rows-[auto_1fr]">
-        <Skeleton className="h-[40rem] rounded-[1.25rem] xl:row-span-2" />
-        <Skeleton className="h-[25rem] rounded-[1.25rem]" />
-        <Skeleton className="h-[21rem] rounded-[1.25rem]" />
+      <div className="grid gap-5 xl:grid-cols-2">
+        <Skeleton className="h-[40rem] rounded-[1.25rem]" />
+        <div className="flex flex-col gap-5">
+          <Skeleton className="h-[25rem] rounded-[1.25rem]" />
+          <Skeleton className="h-[16.5rem] rounded-[1.25rem]" />
+        </div>
       </div>
     </main>
   );
