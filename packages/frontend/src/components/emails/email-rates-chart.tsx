@@ -24,7 +24,9 @@ export function EmailRatesChart({
     <EmailCard data-testid="email-rates-chart">
       <EmailCardTitle>{name}</EmailCardTitle>
       {sentAt === undefined ? null : (
-        <p className="text-muted-foreground mt-2">{formatSentDate(sentAt)}</p>
+        <p className="text-muted-foreground mt-2 text-base">
+          {formatSentDate(sentAt)}
+        </p>
       )}
       {stats === null ? <NoEmailStats /> : <RateBars stats={stats} />}
     </EmailCard>
