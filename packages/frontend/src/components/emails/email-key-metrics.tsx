@@ -82,7 +82,7 @@ function MetricRow({
   rate?: string;
 }) {
   return (
-    <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-x-4 py-6">
+    <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-x-4 py-6 text-base">
       <span className="flex justify-center">{icon}</span>
       <dt>{label}</dt>
       <dd className="font-semibold tabular-nums">{count}</dd>
