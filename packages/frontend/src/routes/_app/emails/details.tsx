@@ -72,7 +72,7 @@ function EmailDetails({ emailCampaignId }: { emailCampaignId: string }) {
             {email.data.name}
           </h1>
         </div>
-        <p className="text-muted-foreground mt-2.5 text-[1.9375rem] leading-none">
+        <p className="text-muted-foreground mt-2.5 text-2xl leading-none">
           Track email engagement and explore performance metrics.
         </p>
       </header>
