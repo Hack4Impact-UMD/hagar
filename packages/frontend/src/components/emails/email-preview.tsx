@@ -23,11 +23,13 @@ export function EmailPreview({
   return (
     <EmailCard
       data-testid="email-preview"
-      className={cn("flex min-h-[40rem] flex-col gap-5", className)}
+      // Stacked, the card has a fixed height. Side by side, it stretches to
+      // match the cards beside it.
+      className={cn("flex h-[40rem] flex-col gap-5 xl:h-auto", className)}
     >
       <EmailCardTitle>Email Preview</EmailCardTitle>
       {content.isPending ? (
-        <Skeleton className="flex-1" />
+        <Skeleton className="min-h-0 flex-1" />
       ) : content.isError ? (
         <div
           role="alert"
@@ -50,7 +52,7 @@ export function EmailPreview({
           // An empty sandbox runs no scripts and gives the email an opaque
           // origin, so its HTML can't touch this page or the user's session.
           sandbox=""
-          className="w-full flex-1 rounded-md border-0"
+          className="min-h-0 w-full flex-1 rounded-lg border"
         />
       )}
     </EmailCard>
