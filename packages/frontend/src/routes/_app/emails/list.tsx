@@ -205,7 +205,8 @@ const SEED_SAMPLE_EMAILS: EmailCampaignRecord[] = [
 ];
 
 function Emails() {
-  const emails: readonly EmailCampaignRecord[] = SEED_SAMPLE_EMAILS;
+  const [emails, setEmails] =
+    useState<EmailCampaignRecord[]>(SEED_SAMPLE_EMAILS);
   const [isLoading, setIsLoading] = useState(false);
   const [isError, setIsError] = useState(false);
   const [search, setSearch] = useState("");
@@ -233,6 +234,14 @@ function Emails() {
 
   const toggleDateSort = () => {
     setSortDirection((prev) => (prev === "desc" ? "asc" : "desc"));
+  };
+
+  const updateRecipients = (emailCampaignId: string, sent: number) => {
+    setEmails((prev) =>
+      prev.map((email) =>
+        email.emailCampaignId === emailCampaignId ? { ...email, sent } : email,
+      ),
+    );
   };
 
   return (
@@ -360,6 +369,7 @@ function Emails() {
               emails={visibleEmails}
               sortDirection={sortDirection}
               onToggleDateSort={toggleDateSort}
+              onUpdateRecipients={updateRecipients}
             />
           )}
         </section>
@@ -372,10 +382,12 @@ function EmailsTable({
   emails,
   sortDirection,
   onToggleDateSort,
+  onUpdateRecipients,
 }: {
   emails: readonly EmailCampaignRecord[];
   sortDirection: SortDirection;
   onToggleDateSort: () => void;
+  onUpdateRecipients: (emailCampaignId: string, sent: number) => void;
 }) {
   return (
     <div className="overflow-x-auto rounded-2xl border border-border bg-background">
@@ -432,7 +444,11 @@ function EmailsTable({
         </thead>
         <tbody className="divide-y divide-border">
           {emails.map((email) => (
-            <EmailRow key={email.emailCampaignId} email={email} />
+            <EmailRow
+              key={email.emailCampaignId}
+              email={email}
+              onUpdateRecipients={onUpdateRecipients}
+            />
           ))}
         </tbody>
       </table>
@@ -459,7 +475,102 @@ function MetricHeader({
   );
 }
 
-function EmailRow({ email }: { email: EmailCampaignRecord }) {
+function RecipientsCell({
+  email,
+  onSave,
+}: {
+  email: EmailCampaignRecord;
+  onSave: (sent: number) => void;
+}) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+
+  const startEditing = () => {
+    setDraft(email.sent === undefined ? "" : String(email.sent));
+    setIsEditing(true);
+  };
+
+  const cancelEditing = () => {
+    setIsEditing(false);
+  };
+
+  const commitEditing = () => {
+    const trimmed = draft.trim().replaceAll(",", "");
+    if (trimmed === "") {
+      setIsEditing(false);
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (Number.isInteger(parsed) && parsed >= 0) {
+      onSave(parsed);
+    }
+    setIsEditing(false);
+  };
+
+  if (isEditing) {
+    return (
+      <div className="inline-flex items-center gap-1.5">
+        <Input
+          type="text"
+          inputMode="numeric"
+          aria-label={`Recipients for ${email.name}`}
+          data-testid={`recipients-input-${email.emailCampaignId}`}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commitEditing}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commitEditing();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              cancelEditing();
+            }
+          }}
+          className="h-8 w-28 border-primary px-2.5 text-sm"
+        />
+      </div>
+    );
+  }
+
+  if (email.sent === undefined) {
+    return (
+      <button
+        type="button"
+        data-testid={`add-recipients-${email.emailCampaignId}`}
+        onClick={startEditing}
+        className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        <UserPlusIcon className="size-4" aria-hidden />
+        Add count
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      data-testid={`edit-recipients-${email.emailCampaignId}`}
+      aria-label={`Edit recipients for ${email.name}`}
+      onClick={startEditing}
+      className="group inline-flex cursor-pointer items-center gap-2 rounded-md border border-transparent px-2.5 py-1 text-muted-foreground transition-colors hover:border-border hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    >
+      <span>{NUMBER_FORMATTER.format(email.sent)}</span>
+      <PencilSimpleIcon
+        className="size-3.5 opacity-60 transition-opacity group-hover:opacity-100"
+        aria-hidden
+      />
+    </button>
+  );
+}
+
+function EmailRow({
+  email,
+  onUpdateRecipients,
+}: {
+  email: EmailCampaignRecord;
+  onUpdateRecipients: (emailCampaignId: string, sent: number) => void;
+}) {
   const navigate = useNavigate();
   const hasRecipients = email.sent !== undefined;
   const metrics = emailEngagementMetrics(email);
@@ -503,18 +614,18 @@ function EmailRow({ email }: { email: EmailCampaignRecord }) {
         )}
       </td>
       <td className="px-4 py-4 text-muted-foreground">{email.region}</td>
-      <td className="px-4 py-4">
-        {email.sent === undefined ? (
-          <span className="inline-flex items-center gap-1.5 font-medium text-primary">
-            <UserPlusIcon className="size-4" aria-hidden />
-            Add count
-          </span>
-        ) : (
-          <span className="text-muted-foreground">
-            {NUMBER_FORMATTER.format(email.sent)}
-          </span>
-        )}
+      <td
+        className="px-4 py-4"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <RecipientsCell
+          email={email}
+          onSave={(sent) => onUpdateRecipients(email.emailCampaignId, sent)}
+        />
       </td>
+      <td className="px-4 py-4 text-muted-foreground">{email.region}</td>
+
       <td className="px-4 py-4 text-center text-xs text-muted-foreground">
         {hasRecipients ? (
           metrics ? (
