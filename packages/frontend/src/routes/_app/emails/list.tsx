@@ -278,6 +278,16 @@ function Emails() {
     );
   };
 
+  const [editingRecipientsId, setEditingRecipientsId] = useState<string | null>(
+    null,
+  );
+
+  const deleteEmail = (emailCampaignId: string) => {
+    setEmails((prev) =>
+      prev.filter((email) => email.emailCampaignId !== emailCampaignId),
+    );
+  };
+
   return (
     <main className="flex flex-1 flex-col px-6 pt-16 pb-10 md:px-10">
       <header className="mb-6">
@@ -405,6 +415,9 @@ function Emails() {
               onToggleDateSort={toggleDateSort}
               onUpdateRecipients={updateRecipients}
               onUpdateSentAt={updateSentAt}
+              editingRecipientsId={editingRecipientsId}
+              onEditRecipients={setEditingRecipientsId}
+              onDeleteEmail={deleteEmail}
             />
           )}
         </section>
@@ -419,12 +432,18 @@ function EmailsTable({
   onToggleDateSort,
   onUpdateRecipients,
   onUpdateSentAt,
+  editingRecipientsId,
+  onEditRecipients,
+  onDeleteEmail,
 }: {
   emails: readonly EmailCampaignRecord[];
   sortDirection: SortDirection;
   onToggleDateSort: () => void;
   onUpdateRecipients: (emailCampaignId: string, sent: number) => void;
   onUpdateSentAt: (emailCampaignId: string, sentAt: string | undefined) => void;
+  editingRecipientsId: string | null;
+  onEditRecipients: (emailCampaignId: string | null) => void;
+  onDeleteEmail: (emailCampaignId: string) => void;
 }) {
   return (
     <div className="overflow-x-auto rounded-2xl border border-border bg-background">
@@ -484,8 +503,13 @@ function EmailsTable({
             <EmailRow
               key={email.emailCampaignId}
               email={email}
+              isEditingRecipients={
+                editingRecipientsId === email.emailCampaignId
+              }
               onUpdateRecipients={onUpdateRecipients}
               onUpdateSentAt={onUpdateSentAt}
+              onEditRecipients={onEditRecipients}
+              onDeleteEmail={onDeleteEmail}
             />
           ))}
         </tbody>
@@ -515,34 +539,35 @@ function MetricHeader({
 
 function RecipientsCell({
   email,
+  isEditing,
+  onStartEditing,
+  onStopEditing,
   onSave,
 }: {
   email: EmailCampaignRecord;
+  isEditing: boolean;
+  onStartEditing: () => void;
+  onStopEditing: () => void;
   onSave: (sent: number) => void;
 }) {
-  const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState("");
 
-  const startEditing = () => {
+  const handleStartEditing = () => {
     setDraft(email.sent === undefined ? "" : String(email.sent));
-    setIsEditing(true);
-  };
-
-  const cancelEditing = () => {
-    setIsEditing(false);
+    onStartEditing();
   };
 
   const commitEditing = () => {
     const trimmed = draft.trim().replaceAll(",", "");
     if (trimmed === "") {
-      setIsEditing(false);
+      onStopEditing();
       return;
     }
     const parsed = Number(trimmed);
     if (Number.isInteger(parsed) && parsed >= 0) {
       onSave(parsed);
     }
-    setIsEditing(false);
+    onStopEditing();
   };
 
   if (isEditing) {
@@ -562,7 +587,7 @@ function RecipientsCell({
               commitEditing();
             } else if (e.key === "Escape") {
               e.preventDefault();
-              cancelEditing();
+              onStopEditing();
             }
           }}
           className="h-8 w-28 border-primary px-2.5 text-sm"
@@ -576,7 +601,7 @@ function RecipientsCell({
       <button
         type="button"
         data-testid={`add-recipients-${email.emailCampaignId}`}
-        onClick={startEditing}
+        onClick={handleStartEditing}
         className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         <UserPlusIcon className="size-4" aria-hidden />
@@ -590,7 +615,7 @@ function RecipientsCell({
       type="button"
       data-testid={`edit-recipients-${email.emailCampaignId}`}
       aria-label={`Edit recipients for ${email.name}`}
-      onClick={startEditing}
+      onClick={handleStartEditing}
       className="group inline-flex cursor-pointer items-center gap-2 rounded-md border border-transparent px-2.5 py-1 text-muted-foreground transition-colors hover:border-border hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <span>{NUMBER_FORMATTER.format(email.sent)}</span>
@@ -649,7 +674,13 @@ function DateSentCell({
         }
       >
         {email.sentAt ? (
-          <span>{formatSentDate(email.sentAt)}</span>
+          <>
+            <CalendarBlankIcon
+              className="size-4 text-muted-foreground"
+              aria-hidden
+            />
+            <span>{formatSentDate(email.sentAt)}</span>
+          </>
         ) : (
           <>
             <CalendarBlankIcon className="size-4" aria-hidden />
@@ -681,10 +712,16 @@ function EmailRow({
   email,
   onUpdateRecipients,
   onUpdateSentAt,
+  onEditRecipients,
+  isEditingRecipients,
+  onDeleteEmail,
 }: {
   email: EmailCampaignRecord;
+  isEditingRecipients: boolean;
   onUpdateRecipients: (emailCampaignId: string, sent: number) => void;
   onUpdateSentAt: (emailCampaignId: string, sentAt: string | undefined) => void;
+  onEditRecipients: (emailCampaignId: string | null) => void;
+  onDeleteEmail: (emailCampaignId: string) => void;
 }) {
   const navigate = useNavigate();
   const hasRecipients = email.sent !== undefined;
@@ -733,7 +770,11 @@ function EmailRow({
         onKeyDown={(e) => e.stopPropagation()}
       >
         <RecipientsCell
+          key={`${email.emailCampaignId}-${isEditingRecipients ? "edit" : "view"}`}
           email={email}
+          isEditing={isEditingRecipients}
+          onStartEditing={() => onEditRecipients(email.emailCampaignId)}
+          onStopEditing={() => onEditRecipients(null)}
           onSave={(sent) => onUpdateRecipients(email.emailCampaignId, sent)}
         />
       </td>
@@ -796,11 +837,20 @@ function EmailRow({
                 <EyeIcon className="size-4" />
                 View
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => {}}>
+              <DropdownMenuItem
+                onSelect={() => {
+                  onEditRecipients(email.emailCampaignId);
+                }}
+              >
                 <PencilSimpleIcon className="size-4" />
                 Edit
               </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" onSelect={() => {}}>
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => {
+                  onDeleteEmail(email.emailCampaignId);
+                }}
+              >
                 <TrashIcon className="size-4" />
                 Delete
               </DropdownMenuItem>
