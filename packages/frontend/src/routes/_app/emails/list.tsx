@@ -2,14 +2,25 @@ import { createFileRoute } from "@tanstack/react-router";
 import {
   CalendarBlankIcon,
   CaretDownIcon,
+  DotsThreeVerticalIcon,
+  EyeIcon,
+  PencilSimpleIcon,
+  TrashIcon,
   UserPlusIcon,
 } from "@phosphor-icons/react";
 import type { EmailCampaignRecord, EmailEngagementMetrics } from "@repo/common";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@frontend/components/ui/dropdown-menu.tsx";
 import { Button } from "@frontend/components/ui/button.tsx";
 import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
 import { pageTitle } from "@frontend/lib/pageTitle.ts";
 import { useState } from "react";
 import { emailEngagementMetrics } from "@repo/common";
+import { useNavigate } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_app/emails/list")({
   head: () => pageTitle("Emails"),
@@ -226,11 +237,33 @@ function MetricHeader({
 }
 
 function EmailRow({ email }: { email: EmailCampaignRecord }) {
+  const navigate = useNavigate();
   const hasRecipients = email.sent !== undefined;
   const metrics = emailEngagementMetrics(email);
 
+  const openDetails = () => {
+    void navigate({
+      to: "/emails/details" as never,
+      search: { id: email.emailCampaignId } as never,
+    });
+  };
+
   return (
-    <tr className="h-18 transition-colors hover:bg-muted/30">
+    <tr
+      tabIndex={0}
+      data-testid={`email-row-${email.emailCampaignId}`}
+      onClick={openDetails}
+      onKeyDown={(e) => {
+        if (
+          e.target === e.currentTarget &&
+          (e.key === "Enter" || e.key === " ")
+        ) {
+          e.preventDefault();
+          openDetails();
+        }
+      }}
+      className="h-18 cursor-pointer transition-colors hover:bg-muted/30 focus-visible:bg-muted/30 focus-visible:outline-none"
+    >
       <td className="py-4 pr-4 pl-6 font-semibold text-foreground">
         {email.name}
       </td>
@@ -271,25 +304,62 @@ function EmailRow({ email }: { email: EmailCampaignRecord }) {
         )}
       </td>
       <td className="px-4 py-4 text-center text-xs text-muted-foreground">
-        {!hasRecipients ? (
-          <NeedsRecipientsText />
-        ) : metrics ? (
-          <MetricCell rate={metrics.clickRate} count={metrics.uniqClicks} />
+        {hasRecipients ? (
+          metrics ? (
+            <MetricCell rate={metrics.clickRate} count={metrics.uniqClicks} />
+          ) : (
+            "—"
+          )
         ) : (
-          "—"
+          <NeedsRecipientsText />
         )}
       </td>
       <td className="px-4 py-4 text-center text-xs text-muted-foreground">
-        {!hasRecipients ? (
-          <NeedsRecipientsText />
-        ) : metrics ? (
-          <MetricCell rate={metrics.ctor} count={metrics.uniqClicks} />
+        {hasRecipients ? (
+          metrics ? (
+            <MetricCell rate={metrics.ctor} count={metrics.uniqClicks} />
+          ) : (
+            "—"
+          )
         ) : (
-          "—"
+          <NeedsRecipientsText />
         )}
       </td>
-      <td className="py-4 pr-6 pl-4">
-        <EngagementBar metrics={metrics} />
+      <td
+        className="py-4 pr-6 pl-4"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-end gap-3">
+          <EngagementBar metrics={metrics} />
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label={`Actions for ${email.name}`}
+              data-testid={`email-actions-${email.emailCampaignId}`}
+              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <DotsThreeVerticalIcon className="size-4" weight="bold" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                onSelect={() => {
+                  openDetails();
+                }}
+              >
+                <EyeIcon className="size-4" />
+                View
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => {}}>
+                <PencilSimpleIcon className="size-4" />
+                Edit
+              </DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onSelect={() => {}}>
+                <TrashIcon className="size-4" />
+                Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </td>
     </tr>
   );
