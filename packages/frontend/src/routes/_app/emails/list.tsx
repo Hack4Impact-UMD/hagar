@@ -8,8 +8,8 @@ import {
   PencilSimpleIcon,
   TrashIcon,
   UserPlusIcon,
+  CaretUpIcon,
 } from "@phosphor-icons/react";
-import { userRegions } from "@repo/common";
 import type {
   EmailCampaignRecord,
   EmailEngagementMetrics,
@@ -33,7 +33,7 @@ import {
 import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
 import { pageTitle } from "@frontend/lib/pageTitle.ts";
 import { useState, useMemo } from "react";
-import { emailEngagementMetrics } from "@repo/common";
+import { emailEngagementMetrics, userRegions } from "@repo/common";
 
 export const Route = createFileRoute("/_app/emails/list")({
   head: () => pageTitle("Emails"),
@@ -111,6 +111,22 @@ function filterEmails(
     }
 
     return true;
+  });
+}
+
+type SortDirection = "asc" | "desc";
+
+function sortEmailsByDate(
+  emails: readonly EmailCampaignRecord[],
+  direction: SortDirection,
+): EmailCampaignRecord[] {
+  return [...emails].sort((a, b) => {
+    if (a.sentAt === undefined && b.sentAt === undefined) return 0;
+    if (a.sentAt === undefined) return 1;
+    if (b.sentAt === undefined) return -1;
+
+    const diff = new Date(a.sentAt).getTime() - new Date(b.sentAt).getTime();
+    return direction === "asc" ? diff : -diff;
   });
 }
 
@@ -197,11 +213,12 @@ function Emails() {
   const [regionFilter, setRegionFilter] = useState<
     UserRegion | typeof ALL_FILTER
   >(ALL_FILTER);
+  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
 
-  const filteredEmails = useMemo(
-    () => filterEmails(emails, search, dateFilter, regionFilter),
-    [emails, search, dateFilter, regionFilter],
-  );
+  const visibleEmails = useMemo(() => {
+    const filtered = filterEmails(emails, search, dateFilter, regionFilter);
+    return sortEmailsByDate(filtered, sortDirection);
+  }, [emails, search, dateFilter, regionFilter, sortDirection]);
 
   const hasActiveFilters =
     search.trim().length > 0 ||
@@ -212,6 +229,10 @@ function Emails() {
     setSearch("");
     setDateFilter(ALL_FILTER);
     setRegionFilter(ALL_FILTER);
+  };
+
+  const toggleDateSort = () => {
+    setSortDirection((prev) => (prev === "desc" ? "asc" : "desc"));
   };
 
   return (
@@ -324,10 +345,10 @@ function Emails() {
             data-testid="emails-count"
             className="text-sm text-muted-foreground"
           >
-            Showing {filteredEmails.length} out of {emails.length} emails
+            Showing {visibleEmails.length} out of {emails.length} emails
           </p>
 
-          {filteredEmails.length === 0 ? (
+          {visibleEmails.length === 0 ? (
             <Message>
               <p>No emails match your filters.</p>
               <Button type="button" variant="outline" onClick={resetFilters}>
@@ -335,7 +356,11 @@ function Emails() {
               </Button>
             </Message>
           ) : (
-            <EmailsTable emails={filteredEmails} />
+            <EmailsTable
+              emails={visibleEmails}
+              sortDirection={sortDirection}
+              onToggleDateSort={toggleDateSort}
+            />
           )}
         </section>
       )}
@@ -343,7 +368,15 @@ function Emails() {
   );
 }
 
-function EmailsTable({ emails }: { emails: readonly EmailCampaignRecord[] }) {
+function EmailsTable({
+  emails,
+  sortDirection,
+  onToggleDateSort,
+}: {
+  emails: readonly EmailCampaignRecord[];
+  sortDirection: SortDirection;
+  onToggleDateSort: () => void;
+}) {
   return (
     <div className="overflow-x-auto rounded-2xl border border-border bg-background">
       <table className="w-full border-collapse text-left text-sm">
@@ -352,11 +385,30 @@ function EmailsTable({ emails }: { emails: readonly EmailCampaignRecord[] }) {
             <th scope="col" className="py-3.5 pr-4 pl-6">
               Name
             </th>
-            <th scope="col" className="px-4 py-3.5">
-              <span className="inline-flex items-center gap-1">
-                Date Sent
-                <CaretDownIcon className="size-3.5 text-muted-foreground" />
-              </span>
+            <th
+              scope="col"
+              aria-sort={sortDirection === "desc" ? "descending" : "ascending"}
+              className="px-4 py-3.5"
+            >
+              <button
+                type="button"
+                data-testid="sort-date-sent"
+                onClick={onToggleDateSort}
+                className="inline-flex cursor-pointer items-center gap-1 rounded hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                <span>Date Sent</span>
+                {sortDirection === "desc" ? (
+                  <CaretDownIcon
+                    className="size-3.5 text-muted-foreground"
+                    aria-hidden
+                  />
+                ) : (
+                  <CaretUpIcon
+                    className="size-3.5 text-muted-foreground"
+                    aria-hidden
+                  />
+                )}
+              </button>
             </th>
             <th scope="col" className="px-4 py-3.5">
               Region
