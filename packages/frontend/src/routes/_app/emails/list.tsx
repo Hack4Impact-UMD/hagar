@@ -4,11 +4,12 @@ import {
   CaretDownIcon,
   UserPlusIcon,
 } from "@phosphor-icons/react";
-import type { EmailCampaignRecord } from "@repo/common";
+import type { EmailCampaignRecord, EmailEngagementMetrics } from "@repo/common";
 import { Button } from "@frontend/components/ui/button.tsx";
 import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
 import { pageTitle } from "@frontend/lib/pageTitle.ts";
 import { useState } from "react";
+import { emailEngagementMetrics } from "@repo/common";
 
 export const Route = createFileRoute("/_app/emails/list")({
   head: () => pageTitle("Emails"),
@@ -26,6 +27,15 @@ const NUMBER_FORMATTER = new Intl.NumberFormat("en-US");
 
 function formatSentDate(utcDate: string): string {
   return DATE_FORMATTER.format(new Date(utcDate));
+}
+
+const PERCENT_FORMATTER = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+function formatRate(value: number): string {
+  return `${PERCENT_FORMATTER.format(value)}%`;
 }
 
 const SEED_SAMPLE_EMAILS: EmailCampaignRecord[] = [
@@ -217,6 +227,7 @@ function MetricHeader({
 
 function EmailRow({ email }: { email: EmailCampaignRecord }) {
   const hasRecipients = email.sent !== undefined;
+  const metrics = emailEngagementMetrics(email);
 
   return (
     <tr className="h-18 transition-colors hover:bg-muted/30">
@@ -237,28 +248,99 @@ function EmailRow({ email }: { email: EmailCampaignRecord }) {
       </td>
       <td className="px-4 py-4 text-muted-foreground">{email.region}</td>
       <td className="px-4 py-4">
-        {email.sent !== undefined ? (
-          <span className="text-muted-foreground">
-            {NUMBER_FORMATTER.format(email.sent)}
-          </span>
-        ) : (
+        {email.sent === undefined ? (
           <span className="inline-flex items-center gap-1.5 font-medium text-primary">
             <UserPlusIcon className="size-4" aria-hidden />
             Add count
           </span>
+        ) : (
+          <span className="text-muted-foreground">
+            {NUMBER_FORMATTER.format(email.sent)}
+          </span>
         )}
       </td>
       <td className="px-4 py-4 text-center text-xs text-muted-foreground">
-        {hasRecipients ? "—" : <NeedsRecipientsText />}
+        {hasRecipients ? (
+          metrics ? (
+            <MetricCell rate={metrics.openRate} count={metrics.uniqOpens} />
+          ) : (
+            "—"
+          )
+        ) : (
+          <NeedsRecipientsText />
+        )}
       </td>
       <td className="px-4 py-4 text-center text-xs text-muted-foreground">
-        {hasRecipients ? "—" : <NeedsRecipientsText />}
+        {!hasRecipients ? (
+          <NeedsRecipientsText />
+        ) : metrics ? (
+          <MetricCell rate={metrics.clickRate} count={metrics.uniqClicks} />
+        ) : (
+          "—"
+        )}
       </td>
       <td className="px-4 py-4 text-center text-xs text-muted-foreground">
-        {hasRecipients ? "—" : <NeedsRecipientsText />}
+        {!hasRecipients ? (
+          <NeedsRecipientsText />
+        ) : metrics ? (
+          <MetricCell rate={metrics.ctor} count={metrics.uniqClicks} />
+        ) : (
+          "—"
+        )}
       </td>
-      <td className="py-4 pr-6 pl-4" />
+      <td className="py-4 pr-6 pl-4">
+        <EngagementBar metrics={metrics} />
+      </td>
     </tr>
+  );
+}
+
+function MetricCell({ rate, count }: { rate: number; count: number }) {
+  return (
+    <div className="flex flex-col items-center leading-tight">
+      <span className="text-sm font-medium text-foreground">
+        {formatRate(rate)}
+      </span>
+      <span className="text-xs text-muted-foreground">
+        ({NUMBER_FORMATTER.format(count)})
+      </span>
+    </div>
+  );
+}
+
+function EngagementBar({
+  metrics,
+}: {
+  metrics: EmailEngagementMetrics | undefined;
+}) {
+  if (!metrics) {
+    return <div aria-hidden className="h-2 w-20 rounded-xs bg-muted" />;
+  }
+
+  return (
+    <div
+      aria-label={`Open ${formatRate(metrics.openRate)}, Click ${formatRate(metrics.clickRate)}, CTOR ${formatRate(metrics.ctor)}`}
+      className="flex h-2 w-20 overflow-hidden rounded-xs bg-muted"
+    >
+      <span
+        style={{
+          width: `${Math.min(100, Math.max(0, metrics.openRate))}%`,
+          backgroundColor: "#3B9EDB",
+        }}
+      />
+      <span
+        style={{
+          width: `${Math.min(100, Math.max(0, metrics.clickRate))}%`,
+          backgroundColor: "#F59E0B",
+        }}
+      />
+      <span
+        style={{
+          width: `${Math.min(100, Math.max(0, metrics.ctor))}%`,
+          backgroundColor: "#C095E4",
+        }}
+      />
+    </div>
   );
 }
 
