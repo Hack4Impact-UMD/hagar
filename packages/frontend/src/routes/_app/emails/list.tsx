@@ -1,14 +1,20 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   CalendarBlankIcon,
   CaretDownIcon,
   DotsThreeVerticalIcon,
+  MagnifyingGlassIcon,
   EyeIcon,
   PencilSimpleIcon,
   TrashIcon,
   UserPlusIcon,
 } from "@phosphor-icons/react";
-import type { EmailCampaignRecord, EmailEngagementMetrics } from "@repo/common";
+import { userRegions } from "@repo/common";
+import type {
+  EmailCampaignRecord,
+  EmailEngagementMetrics,
+  UserRegion,
+} from "@repo/common";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,11 +22,18 @@ import {
   DropdownMenuTrigger,
 } from "@frontend/components/ui/dropdown-menu.tsx";
 import { Button } from "@frontend/components/ui/button.tsx";
+import { Input } from "@frontend/components/ui/input.tsx";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "@frontend/components/ui/select.tsx";
 import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
 import { pageTitle } from "@frontend/lib/pageTitle.ts";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { emailEngagementMetrics } from "@repo/common";
-import { useNavigate } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_app/emails/list")({
   head: () => pageTitle("Emails"),
@@ -47,6 +60,58 @@ const PERCENT_FORMATTER = new Intl.NumberFormat("en-US", {
 
 function formatRate(value: number): string {
   return `${PERCENT_FORMATTER.format(value)}%`;
+}
+
+const ALL_FILTER = "all";
+
+type DateFilterOption =
+  | typeof ALL_FILTER
+  | "scheduled"
+  | "unscheduled"
+  | "last_30_days";
+
+const DATE_FILTER_LABELS: Record<DateFilterOption, string> = {
+  all: "Date",
+  scheduled: "Has date",
+  unscheduled: "Needs date",
+  last_30_days: "Last 30 days",
+};
+
+function filterEmails(
+  emails: readonly EmailCampaignRecord[],
+  search: string,
+  dateFilter: DateFilterOption,
+  regionFilter: UserRegion | typeof ALL_FILTER,
+  now = new Date(),
+): EmailCampaignRecord[] {
+  const normalizedQuery = search.trim().toLowerCase();
+  const thirtyDaysAgoMs = now.getTime() - 30 * 24 * 60 * 60 * 1000;
+
+  return emails.filter((email) => {
+    if (
+      normalizedQuery &&
+      !email.name.toLowerCase().includes(normalizedQuery)
+    ) {
+      return false;
+    }
+
+    if (regionFilter !== ALL_FILTER && email.region !== regionFilter) {
+      return false;
+    }
+
+    if (dateFilter === "unscheduled") {
+      return email.sentAt === undefined;
+    }
+    if (dateFilter === "scheduled") {
+      return email.sentAt !== undefined;
+    }
+    if (dateFilter === "last_30_days") {
+      if (email.sentAt === undefined) return false;
+      return new Date(email.sentAt).getTime() >= thirtyDaysAgoMs;
+    }
+
+    return true;
+  });
 }
 
 const SEED_SAMPLE_EMAILS: EmailCampaignRecord[] = [
@@ -127,6 +192,27 @@ function Emails() {
   const emails: readonly EmailCampaignRecord[] = SEED_SAMPLE_EMAILS;
   const [isLoading, setIsLoading] = useState(false);
   const [isError, setIsError] = useState(false);
+  const [search, setSearch] = useState("");
+  const [dateFilter, setDateFilter] = useState<DateFilterOption>(ALL_FILTER);
+  const [regionFilter, setRegionFilter] = useState<
+    UserRegion | typeof ALL_FILTER
+  >(ALL_FILTER);
+
+  const filteredEmails = useMemo(
+    () => filterEmails(emails, search, dateFilter, regionFilter),
+    [emails, search, dateFilter, regionFilter],
+  );
+
+  const hasActiveFilters =
+    search.trim().length > 0 ||
+    dateFilter !== ALL_FILTER ||
+    regionFilter !== ALL_FILTER;
+
+  const resetFilters = () => {
+    setSearch("");
+    setDateFilter(ALL_FILTER);
+    setRegionFilter(ALL_FILTER);
+  };
 
   return (
     <main className="flex flex-1 flex-col px-6 pt-16 pb-10 md:px-10">
@@ -158,14 +244,99 @@ function Emails() {
           </Button>
         </Message>
       ) : (
-        <section className="flex flex-col gap-4">
+        <section className="flex flex-col gap-5">
+          <div
+            aria-label="Email filters"
+            className="flex flex-wrap items-center gap-2.5"
+          >
+            <div className="relative w-64">
+              <MagnifyingGlassIcon
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                type="search"
+                aria-label="Search emails"
+                placeholder="Search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="h-9 rounded-lg bg-background pl-9"
+              />
+            </div>
+
+            <Select
+              value={dateFilter}
+              onValueChange={(next) => setDateFilter(next as DateFilterOption)}
+            >
+              <SelectTrigger
+                aria-label="Filter by date"
+                data-testid="emails-date-filter"
+                className="data-[size=default]:h-9 rounded-lg bg-background"
+              >
+                <SelectValue>{DATE_FILTER_LABELS[dateFilter]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent position="popper">
+                <SelectItem value={ALL_FILTER}>All dates</SelectItem>
+                <SelectItem value="scheduled">Has date</SelectItem>
+                <SelectItem value="unscheduled">Needs date</SelectItem>
+                <SelectItem value="last_30_days">Last 30 days</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={regionFilter}
+              onValueChange={(next) =>
+                setRegionFilter(next as UserRegion | typeof ALL_FILTER)
+              }
+            >
+              <SelectTrigger
+                aria-label="Filter by region"
+                data-testid="emails-region-filter"
+                className="data-[size=default]:h-9 rounded-lg bg-background"
+              >
+                <SelectValue>
+                  {regionFilter === ALL_FILTER ? "Region" : regionFilter}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent position="popper">
+                <SelectItem value={ALL_FILTER}>All regions</SelectItem>
+                {userRegions.map((region) => (
+                  <SelectItem key={region} value={region}>
+                    {region}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {hasActiveFilters ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={resetFilters}
+              >
+                Clear filters
+              </Button>
+            ) : null}
+          </div>
+
           <p
             data-testid="emails-count"
             className="text-sm text-muted-foreground"
           >
-            Showing {emails.length} out of {emails.length} emails
+            Showing {filteredEmails.length} out of {emails.length} emails
           </p>
-          <EmailsTable emails={emails} />
+
+          {filteredEmails.length === 0 ? (
+            <Message>
+              <p>No emails match your filters.</p>
+              <Button type="button" variant="outline" onClick={resetFilters}>
+                Clear filters
+              </Button>
+            </Message>
+          ) : (
+            <EmailsTable emails={filteredEmails} />
+          )}
         </section>
       )}
     </main>
