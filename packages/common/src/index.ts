@@ -10,3 +10,4 @@ export * from "@common/campaigns.ts";
 export * from "@common/permissions.ts";
 export * from "@common/profilePhoto.ts";
 export * from "@common/password.ts";
+export * from "@common/meta.ts";
