@@ -1,4 +1,10 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Calendar } from "@frontend/components/ui/calendar.tsx";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@frontend/components/ui/popover.tsx";
 import {
   CalendarBlankIcon,
   CaretDownIcon,
@@ -204,6 +210,21 @@ const SEED_SAMPLE_EMAILS: EmailCampaignRecord[] = [
   },
 ];
 
+function utcStringToCalendarDate(utcDate: string): Date {
+  const parsed = new Date(utcDate);
+  return new Date(
+    parsed.getUTCFullYear(),
+    parsed.getUTCMonth(),
+    parsed.getUTCDate(),
+  );
+}
+
+function calendarDateToUtcString(date: Date): string {
+  return new Date(
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12, 0, 0),
+  ).toISOString();
+}
+
 function Emails() {
   const [emails, setEmails] =
     useState<EmailCampaignRecord[]>(SEED_SAMPLE_EMAILS);
@@ -240,6 +261,19 @@ function Emails() {
     setEmails((prev) =>
       prev.map((email) =>
         email.emailCampaignId === emailCampaignId ? { ...email, sent } : email,
+      ),
+    );
+  };
+
+  const updateSentAt = (
+    emailCampaignId: string,
+    sentAt: string | undefined,
+  ) => {
+    setEmails((prev) =>
+      prev.map((email) =>
+        email.emailCampaignId === emailCampaignId
+          ? { ...email, sentAt }
+          : email,
       ),
     );
   };
@@ -370,6 +404,7 @@ function Emails() {
               sortDirection={sortDirection}
               onToggleDateSort={toggleDateSort}
               onUpdateRecipients={updateRecipients}
+              onUpdateSentAt={updateSentAt}
             />
           )}
         </section>
@@ -383,11 +418,13 @@ function EmailsTable({
   sortDirection,
   onToggleDateSort,
   onUpdateRecipients,
+  onUpdateSentAt,
 }: {
   emails: readonly EmailCampaignRecord[];
   sortDirection: SortDirection;
   onToggleDateSort: () => void;
   onUpdateRecipients: (emailCampaignId: string, sent: number) => void;
+  onUpdateSentAt: (emailCampaignId: string, sentAt: string | undefined) => void;
 }) {
   return (
     <div className="overflow-x-auto rounded-2xl border border-border bg-background">
@@ -448,6 +485,7 @@ function EmailsTable({
               key={email.emailCampaignId}
               email={email}
               onUpdateRecipients={onUpdateRecipients}
+              onUpdateSentAt={onUpdateSentAt}
             />
           ))}
         </tbody>
@@ -564,12 +602,89 @@ function RecipientsCell({
   );
 }
 
+function DateSentCell({
+  email,
+  onSave,
+}: {
+  email: EmailCampaignRecord;
+  onSave: (sentAt: string | undefined) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draftDate, setDraftDate] = useState<Date | undefined>(() =>
+    email.sentAt ? utcStringToCalendarDate(email.sentAt) : undefined,
+  );
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) {
+      setDraftDate(
+        email.sentAt ? utcStringToCalendarDate(email.sentAt) : undefined,
+      );
+    }
+    setOpen(nextOpen);
+  };
+
+  const handleClear = () => {
+    setDraftDate(undefined);
+  };
+
+  const handleDone = () => {
+    onSave(draftDate ? calendarDateToUtcString(draftDate) : undefined);
+    setOpen(false);
+  };
+
+  return (
+    <Popover open={open} onOpenChange={handleOpenChange}>
+      <PopoverTrigger
+        type="button"
+        data-testid={`edit-date-${email.emailCampaignId}`}
+        aria-label={
+          email.sentAt
+            ? `Edit date sent for ${email.name}`
+            : `Add date sent for ${email.name}`
+        }
+        className={
+          email.sentAt
+            ? "inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-muted-foreground transition-colors hover:border-border hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            : "inline-flex cursor-pointer items-center gap-1.5 font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        }
+      >
+        {email.sentAt ? (
+          <span>{formatSentDate(email.sentAt)}</span>
+        ) : (
+          <>
+            <CalendarBlankIcon className="size-4" aria-hidden />
+            <span>Add date</span>
+          </>
+        )}
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-auto p-3">
+        <Calendar
+          mode="single"
+          selected={draftDate}
+          onSelect={setDraftDate}
+          defaultMonth={draftDate}
+        />
+        <div className="mt-2 flex items-center justify-between border-t border-border pt-2">
+          <Button type="button" variant="ghost" size="sm" onClick={handleClear}>
+            Clear
+          </Button>
+          <Button type="button" size="sm" onClick={handleDone}>
+            Done
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function EmailRow({
   email,
   onUpdateRecipients,
+  onUpdateSentAt,
 }: {
   email: EmailCampaignRecord;
   onUpdateRecipients: (emailCampaignId: string, sent: number) => void;
+  onUpdateSentAt: (emailCampaignId: string, sentAt: string | undefined) => void;
 }) {
   const navigate = useNavigate();
   const hasRecipients = email.sent !== undefined;
@@ -601,17 +716,15 @@ function EmailRow({
       <td className="py-4 pr-4 pl-6 font-semibold text-foreground">
         {email.name}
       </td>
-      <td className="px-4 py-4">
-        {email.sentAt ? (
-          <span className="text-muted-foreground">
-            {formatSentDate(email.sentAt)}
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1.5 font-medium text-primary">
-            <CalendarBlankIcon className="size-4" aria-hidden />
-            Add date
-          </span>
-        )}
+      <td
+        className="px-4 py-4"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <DateSentCell
+          email={email}
+          onSave={(sentAt) => onUpdateSentAt(email.emailCampaignId, sentAt)}
+        />
       </td>
       <td className="px-4 py-4 text-muted-foreground">{email.region}</td>
       <td
