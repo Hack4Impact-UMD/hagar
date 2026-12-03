@@ -1,6 +1,7 @@
 ﻿import { type } from "arktype";
 import { describe, expect, it } from "vitest";
 import {
+  canDeleteReport,
   createReportInput,
   getReportInput,
   listReportsInput,
@@ -112,5 +113,28 @@ describe("report procedure inputs", () => {
       type.errors,
     );
     expect(listReportsInput({ viewId: ".." })).toBeInstanceOf(type.errors);
+  });
+});
+
+describe("canDeleteReport", () => {
+  const view = { authorUid: "author", shareOption: "ANYONE_EDIT" } as const;
+  const report = { requesterUid: "requester" };
+
+  it("lets whoever took the report, the view's author and a Global Admin delete it", () => {
+    expect(
+      canDeleteReport({ uid: "requester", role: "Viewer" }, report, view),
+    ).toBe(true);
+    expect(
+      canDeleteReport({ uid: "author", role: "Viewer" }, report, view),
+    ).toBe(true);
+    expect(
+      canDeleteReport({ uid: "admin", role: "Global Admin" }, report, view),
+    ).toBe(true);
+  });
+
+  it("keeps other readers out, even when the view is open for editing", () => {
+    expect(
+      canDeleteReport({ uid: "other", role: "Local Admin" }, report, view),
+    ).toBe(false);
   });
 });

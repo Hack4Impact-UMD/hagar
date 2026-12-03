@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { inspect, parseArgs } from "node:util";
 import { profilePhotoFolder } from "@repo/common";
@@ -6,7 +8,7 @@ import type { Credential } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { FieldPath, getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
-import { placeholderPdf, solidPng } from "@backend/seed/assets.ts";
+import { placeholderPdf } from "@backend/seed/assets.ts";
 import {
   EMAIL_CONTENT_FOLDER,
   EMAIL_LISTS_COLLECTION,
@@ -21,6 +23,17 @@ import {
 import { COLLECTION as REPORTS } from "@backend/services/reports.ts";
 import { COLLECTION as USERS } from "@backend/services/users.ts";
 import { COLLECTION as VIEWS } from "@backend/services/views.ts";
+
+// Set by `scripts/seed.mjs`, since this file is bundled and run from elsewhere.
+const AVATAR_FOLDER = (() => {
+  const folder = process.env.SEED_AVATAR_FOLDER;
+  if (!folder) {
+    throw new Error(
+      "SEED_AVATAR_FOLDER is not set; run the seed with `pnpm seed`.",
+    );
+  }
+  return folder;
+})();
 
 // Matches the project the frontend and `.firebaserc` default to, and the ports
 // in `firebase.json`.
@@ -185,9 +198,11 @@ async function seed() {
       : auth.createUser({ uid: user.uid, ...properties }));
 
     if (user.avatar && user.profile.photoPath) {
-      await bucket.file(user.profile.photoPath).save(solidPng(user.avatar), {
-        contentType: "image/png",
-      });
+      await bucket
+        .file(user.profile.photoPath)
+        .save(await readFile(join(AVATAR_FOLDER, user.avatar)), {
+          contentType: "image/jpeg",
+        });
     }
   }
 

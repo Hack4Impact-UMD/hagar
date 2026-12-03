@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import {
   CaretRightIcon,
   DownloadSimpleIcon,
   SpinnerGapIcon,
+  TrashIcon,
 } from "@phosphor-icons/react";
 import type { Report } from "@repo/common";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -18,6 +19,7 @@ import type {
   ListColumn,
   SortProps,
 } from "@frontend/components/list/list-table.tsx";
+import { DeleteReportDialog } from "@frontend/components/reports/DeleteReportDialog.tsx";
 import { Button } from "@frontend/components/ui/button.tsx";
 import { TableCell, TableRow } from "@frontend/components/ui/table.tsx";
 import type { SortDirection } from "@frontend/lib/listFilters.ts";
@@ -60,14 +62,17 @@ function ReportTableRow({
   report,
   viewName,
   authorName,
+  canDelete,
 }: {
   report: ReportRowData;
   viewName: string;
   authorName: string;
+  canDelete: boolean;
 }) {
   // Screen readers announce only an action's label, so it names the report
   // fully: a view can have several reports, even on the same day.
   const reportLabel = `${viewName} report from ${takenAtFormat.format(new Date(report.takenAt))}`;
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   return (
     <TableRow
@@ -102,6 +107,29 @@ function ReportTableRow({
             viewName={viewName}
             reportLabel={reportLabel}
           />
+          {canDelete ? (
+            <>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Delete ${reportLabel}`}
+                onClick={() => setConfirmingDelete(true)}
+                className="text-primary hover:text-primary"
+              >
+                <TrashIcon className="size-5" />
+              </Button>
+              <DeleteReportDialog
+                reportId={report.reportId}
+                path={report.path}
+                description={`the ${reportLabel}`}
+                open={confirmingDelete}
+                onOpenChange={setConfirmingDelete}
+              />
+            </>
+          ) : (
+            // Keeps View and Download lined up with rows that can be deleted.
+            <span aria-hidden className="size-8 shrink-0" />
+          )}
         </div>
       </TableCell>
     </TableRow>
@@ -112,11 +140,13 @@ export function ReportTable({
   reports,
   viewNameOf,
   authorNameOf,
+  canDeleteOf,
   ...sortProps
 }: SortProps & {
   reports: readonly ReportRowData[];
   viewNameOf: (report: ReportRowData) => string;
   authorNameOf: (report: ReportRowData) => string;
+  canDeleteOf: (report: ReportRowData) => boolean;
 }) {
   return (
     <ListTableFrame
@@ -131,6 +161,7 @@ export function ReportTable({
           report={report}
           viewName={viewNameOf(report)}
           authorName={authorNameOf(report)}
+          canDelete={canDeleteOf(report)}
         />
       ))}
     </ListTableFrame>

@@ -8,6 +8,8 @@ export function ViewAuthor({ uid }: { uid: string }) {
   const user = info.data?.[0];
   // A failed lookup or an account that no longer exists is said so, rather
   // than leaving the sentence unfinished. Nothing shows while it loads.
+  // The names get vertical padding, cancelled by a negative margin, so `truncate`
+  // doesn't clip letters that hang below the line.
   const missing = info.isError || (info.isSuccess && !user);
 
   return (
@@ -21,12 +23,12 @@ export function ViewAuthor({ uid }: { uid: string }) {
             lastName={user.lastName}
             className="size-6 shrink-0"
           />
-          <span className="truncate">
+          <span className="-my-1 truncate py-1">
             {user.firstName} {user.lastName}
           </span>
         </>
       )}
-      {missing && <span className="truncate">an unknown user</span>}
+      {missing && <span className="-my-1 truncate py-1">an unknown user</span>}
     </p>
   );
 }

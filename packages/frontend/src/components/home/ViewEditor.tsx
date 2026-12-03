@@ -12,12 +12,12 @@ import {
   rectSortingStrategy,
   sortableKeyboardCoordinates,
 } from "@dnd-kit/sortable";
-import { PencilSimpleIcon } from "@phosphor-icons/react";
-import { MAX_VIEW_NAME_LENGTH, chartWidth } from "@repo/common";
-import type { ChartDefinition, View, ViewShareOption } from "@repo/common";
+import { PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
+import { MAX_VIEW_NAME_LENGTH } from "@repo/common";
+import type { View, ViewShareOption } from "@repo/common";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
-import { AnalyticDialog } from "@frontend/components/home/AnalyticDialog.tsx";
+import { ChartEditorDialog } from "@frontend/components/charts/chart-editor-dialog.tsx";
 import {
   PICKER_CONTENT_CLASS,
   PICKER_ITEM_CLASS,
@@ -46,7 +46,7 @@ import {
   draftFromView,
   moveCard,
   removeCard,
-  renameCard,
+  replaceCard,
 } from "@frontend/lib/viewDraft.ts";
 
 const SHARE_OPTIONS: { value: ViewShareOption; label: string }[] = [
@@ -245,15 +245,19 @@ export function ViewEditor({
         </p>
         <div className="row-start-2 flex items-center gap-2.5 justify-self-end">
           {canDelete && (
-            <button
+            <Button
               ref={deleteButton}
               type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Delete view"
+              title="Delete view"
               onClick={() => setDeleteOpen(true)}
               disabled={saving}
-              className="px-1 text-sm font-medium text-destructive hover:underline focus-visible:underline disabled:opacity-50"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
             >
-              Delete view
-            </button>
+              <TrashIcon className="size-5" />
+            </Button>
           )}
           {canShare && (
             <ShareMenu
@@ -262,14 +266,14 @@ export function ViewEditor({
               disabled={saving}
             />
           )}
-          {/* Takes the place of the Customize button, at the same width, so a
-              double click on Customize can't land on anything destructive. */}
+          {/* Takes the place of the Edit button, at the same width, so a double
+              click on Edit can't land on anything destructive. */}
           <Button
             variant="outlinePrimary"
             size="toolbar"
             onClick={onExit}
             disabled={saving}
-            className="w-37"
+            className="w-24"
           >
             Cancel
           </Button>
@@ -302,8 +306,7 @@ export function ViewEditor({
                 <SortableViewCard
                   key={card.id}
                   id={card.id}
-                  name={card.chart.name}
-                  width={chartWidth(card.chart)}
+                  chart={card.chart}
                   edit={{
                     onEdit: () => setDialogTarget(card.id),
                     onRemove: (event) => {
@@ -383,19 +386,20 @@ export function ViewEditor({
         }}
       />
 
-      <AnalyticDialog
+      <ChartEditorDialog
         open={dialogTarget !== null}
         onOpenChange={(open) => {
           if (!open) setDialogTarget(null);
         }}
-        initialName={editedCard?.chart.name}
-        onSave={(name) =>
+        initial={editedCard?.chart}
+        onSave={(chart) => {
           setDraft(
             editedCard
-              ? renameCard(draft, editedCard.id, name)
-              : addCard(draft, placeholderChart(name)),
-          )
-        }
+              ? replaceCard(draft, editedCard.id, chart)
+              : addCard(draft, chart),
+          );
+          setDialogTarget(null);
+        }}
       />
     </section>
   );
@@ -414,7 +418,13 @@ function ShareMenu({
   const label = SHARE_OPTIONS.find((o) => o.value === value)?.label;
   return (
     <DropdownMenu>
-      <PickerTrigger disabled={disabled} aria-label="Who can see this view">
+      {/* The same width as Generate report, whose place it takes, and wide
+          enough for "Anyone can view". */}
+      <PickerTrigger
+        disabled={disabled}
+        aria-label="Who can see this view"
+        className="w-40"
+      >
         {label}
       </PickerTrigger>
       <DropdownMenuContent className={PICKER_CONTENT_CLASS}>
@@ -435,20 +445,6 @@ function ShareMenu({
       </DropdownMenuContent>
     </DropdownMenu>
   );
-}
-
-// The chart editor modal (#84) will let users pick a chart kind and its
-// params. Until then every added analytic is a list-size chart on a made-up
-// list, so only the name is meaningful.
-function placeholderChart(name: string): ChartDefinition {
-  return {
-    name,
-    chartId: "EMAIL_LIST_SIZE",
-    params: {
-      emailListId: "placeholder",
-      pointInTime: { type: "RELATIVE", anchor: "NOW" },
-    },
-  };
 }
 
 function nameError(name: string): string | null {

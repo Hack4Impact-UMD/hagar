@@ -1,17 +1,20 @@
 import {
   createReportInput,
+  deleteReportInput,
   getReportInput,
   listReportsInput,
 } from "@repo/common";
 import { activeProcedure, router } from "@backend/trpc/init.ts";
 import {
   createReport,
+  deleteReport,
   getReport,
   listReports,
 } from "@backend/services/reports.ts";
 
 // Every approved user, Viewers included, can take and read reports. What they
-// can see is decided in the service, from the report's view.
+// can see, and which reports they can delete, is decided in the service, from
+// the report and its view.
 export const reportsRouter = router({
   list: activeProcedure
     .input(listReportsInput)
@@ -24,4 +27,8 @@ export const reportsRouter = router({
   create: activeProcedure
     .input(createReportInput)
     .mutation(({ ctx, input }) => createReport(ctx.db, ctx.profile, input)),
+
+  delete: activeProcedure
+    .input(deleteReportInput)
+    .mutation(({ ctx, input }) => deleteReport(ctx.db, ctx.profile, input)),
 });

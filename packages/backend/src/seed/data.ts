@@ -21,7 +21,6 @@ import type {
   UserRole,
   CampaignColor,
 } from "@repo/common";
-import type { Rgb } from "@backend/seed/assets.ts";
 import { emailHtml } from "@backend/seed/emailHtml.ts";
 
 /**
@@ -52,8 +51,8 @@ export type SeedUser = {
   displayName: string | null;
   emailVerified: boolean;
   profile: StoredUserProfile;
-  /** The colour of the avatar file to upload, or `null` when there is none. */
-  avatar: Rgb | null;
+  /** The file in `seed/avatars` to upload as the photo, or `null` when there is none. */
+  avatar: string | null;
 };
 
 export type SeedEmailCampaign = {
@@ -120,7 +119,7 @@ type UserSpec = {
     | "EMAIL VERIFICATION"
     | "AWAITING APPROVAL"
     | "ACTIVE";
-  avatar: Rgb | null;
+  avatar: string | null;
 };
 
 // One account per role and onboarding stage, with every region represented, so
@@ -134,7 +133,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Global Admin",
     region: "US",
     stage: "ACTIVE",
-    avatar: [198, 40, 40],
+    avatar: "admin.jpg",
   },
   {
     slug: "local-admin-us",
@@ -143,7 +142,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Local Admin",
     region: "US",
     stage: "ACTIVE",
-    avatar: [21, 101, 192],
+    avatar: "local-admin-us.jpg",
   },
   {
     slug: "local-admin-au",
@@ -152,7 +151,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Local Admin",
     region: "Australia",
     stage: "ACTIVE",
-    avatar: [46, 125, 50],
+    avatar: "local-admin-au.jpg",
   },
   {
     slug: "viewer-us",
@@ -161,7 +160,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Viewer",
     region: "US",
     stage: "ACTIVE",
-    avatar: [106, 27, 154],
+    avatar: "viewer-us.jpg",
   },
   {
     slug: "viewer-ca",
@@ -170,7 +169,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Viewer",
     region: "Canada",
     stage: "ACTIVE",
-    avatar: [239, 108, 0],
+    avatar: "viewer-ca.jpg",
   },
   {
     slug: "viewer-au",
@@ -179,7 +178,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Viewer",
     region: "Australia",
     stage: "ACTIVE",
-    avatar: [0, 131, 143],
+    avatar: "viewer-au.jpg",
   },
   {
     slug: "viewer-nz",
@@ -188,7 +187,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Viewer",
     region: "New Zealand",
     stage: "ACTIVE",
-    avatar: [173, 20, 87],
+    avatar: "viewer-nz.jpg",
   },
   {
     slug: "awaiting-approval",
@@ -197,7 +196,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Viewer",
     region: "Canada",
     stage: "AWAITING APPROVAL",
-    avatar: [93, 64, 55],
+    avatar: "awaiting-approval.jpg",
   },
   {
     slug: "email-verification",
@@ -206,7 +205,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Viewer",
     region: "US",
     stage: "EMAIL VERIFICATION",
-    avatar: [84, 110, 122],
+    avatar: "email-verification.jpg",
   },
   {
     slug: "profile-setup",
@@ -713,6 +712,24 @@ function emailMetricOverTime(
   };
 }
 
+// The same hex values the chart editor offers.
+const RED = "#dc2626" as const;
+const ORANGE = "#c75c3b" as const;
+const AMBER = "#d97706" as const;
+const GREEN = "#16a34a" as const;
+const TEAL = "#0d9488" as const;
+const BLUE = "#2563eb" as const;
+const INDIGO = "#4f46e5" as const;
+const PURPLE = "#9333ea" as const;
+const PINK = "#db2777" as const;
+
+function colored(
+  color: NonNullable<ChartDefinition["color"]>,
+  chart: ChartDefinition,
+): ChartDefinition {
+  return { ...chart, color };
+}
+
 type ViewSpec = {
   slug: string;
   name: string;
@@ -806,6 +823,100 @@ const VIEW_SPECS: ViewSpec[] = [
       emailMetric("March newsletter opens", "au-march", "uniqOpens"),
     ],
     updatedDaysAgo: 14,
+  },
+  // Enough charts to fill several report pages, every chart kind and color,
+  // and titles long enough to wrap, for checking report layout.
+  {
+    slug: "report-stress-test",
+    name: "Report stress test with a long view name to check that the report header wraps",
+    author: "admin",
+    shareOption: "ANYONE_VIEW",
+    charts: [
+      colored(RED, listSize("Newsletter subscribers", "mc-newsletter")),
+      colored(
+        ORANGE,
+        listGrowth(
+          "Newsletter subscribers over the last quarter",
+          "mc-newsletter",
+          11,
+        ),
+      ),
+      colored(AMBER, listSize("Monthly donors", "mc-donors")),
+      colored(GREEN, listGrowth("Monthly donors over time", "mc-donors", 11)),
+      colored(
+        TEAL,
+        listSize(
+          "Major donors in the United States and Canada",
+          "virtuous-major-donors",
+        ),
+      ),
+      colored(
+        BLUE,
+        listGrowth("Major donors over time", "virtuous-major-donors", 11),
+      ),
+      colored(INDIGO, listSize("Volunteers", "virtuous-volunteers")),
+      colored(
+        PURPLE,
+        listGrowth("Volunteers over time", "virtuous-volunteers", 11),
+      ),
+      colored(
+        PINK,
+        emailMetric("Winter Appeal unique opens", "au-winter", "uniqOpens"),
+      ),
+      colored(
+        RED,
+        emailMetricOverTime(
+          "Winter Appeal opens over time",
+          "au-winter",
+          "uniqOpens",
+          5,
+        ),
+      ),
+      colored(
+        ORANGE,
+        emailMetric("Winter Appeal clicks", "au-winter", "uniqClicks"),
+      ),
+      colored(
+        AMBER,
+        emailMetricOverTime(
+          "Matariki Giving Drive clicks over time since the email went out to every New Zealand supporter",
+          "nz-matariki",
+          "uniqClicks",
+          4,
+        ),
+      ),
+      colored(GREEN, emailMetric("Matariki bounces", "nz-matariki", "bounced")),
+      colored(
+        TEAL,
+        emailMetric("Matariki unsubscribes", "nz-matariki", "unsubscribers"),
+      ),
+      colored(
+        BLUE,
+        emailMetric("Kia Ora Newsletter opens", "nz-kia-ora", "uniqOpens"),
+      ),
+      colored(
+        INDIGO,
+        emailMetricOverTime(
+          "Kia Ora Newsletter opens over time",
+          "nz-kia-ora",
+          "uniqOpens",
+          8,
+        ),
+      ),
+      colored(
+        PURPLE,
+        emailMetric("March Newsletter opens", "au-march", "uniqOpens"),
+      ),
+      colored(
+        PINK,
+        emailMetric(
+          "A chart with an unusually long title that should wrap across several lines in both the view and the report without being cut off",
+          "au-march",
+          "uniqClicks",
+        ),
+      ),
+    ],
+    updatedDaysAgo: 0,
   },
 ];
 

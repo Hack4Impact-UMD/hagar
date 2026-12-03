@@ -91,6 +91,7 @@ vi.mock("@backend/services/reports.ts", () => {
     listReports: echoActor,
     getReport: echoActor,
     createReport: echoActor,
+    deleteReport: echoActor,
   };
 });
 
@@ -188,8 +189,8 @@ const reportCalls = [
   (as: Caller) => as.reports.list(),
   (as: Caller) => as.reports.list({ viewId }),
   (as: Caller) => as.reports.get({ reportId }),
-  (as: Caller) =>
-    as.reports.create({ viewId, reportId, notes: "For the board" }),
+  (as: Caller) => as.reports.create({ viewId, notes: "For the board" }),
+  (as: Caller) => as.reports.delete({ reportId }),
 ];
 
 // Approved users who are not Viewers.
@@ -282,7 +283,7 @@ describe("appRouter", () => {
     }
   });
 
-  it("lets a Viewer list, get and create reports, passing their profile on", async () => {
+  it("lets a Viewer list, get, create and delete reports, passing their profile on", async () => {
     for (const call of reportCalls) {
       await expect(call(viewer)).resolves.toEqual({ actor: "viewer-1" });
     }
@@ -292,13 +293,12 @@ describe("appRouter", () => {
     await expect(admin.reports.get({ reportId: "" })).rejects.toMatchObject({
       code: "BAD_REQUEST",
     });
+    await expect(admin.reports.delete({ reportId: "" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
     await expect(admin.reports.list({ viewId: "" })).rejects.toMatchObject({
       code: "BAD_REQUEST",
     });
-    // The report id is the name of the uploaded file, so it must be a UUID.
-    await expect(
-      admin.reports.create({ viewId, reportId: "report-1" }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
   it("rejects undeclared keys on report inputs so a report can't be forged", async () => {
@@ -308,7 +308,7 @@ describe("appRouter", () => {
         reportId,
         charts: [],
         takenAt: NOW_ISO,
-      } as { viewId: string; reportId: string }),
+      } as { viewId: string }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(
       admin.reports.list({ viewId, extra: 1 } as { viewId: string }),

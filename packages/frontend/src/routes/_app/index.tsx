@@ -1,17 +1,17 @@
-import {
-  canDeleteView,
-  canEditView,
-  canShareView,
-  chartWidth,
-} from "@repo/common";
+import { canDeleteView, canEditView, canShareView } from "@repo/common";
 import type { View } from "@repo/common";
+import {
+  CaretDownIcon,
+  PencilSimpleIcon,
+  TrashIcon,
+} from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
+import { GenerateReportButton } from "@frontend/components/home/GenerateReportButton.tsx";
 import { NewViewDialog } from "@frontend/components/home/NewViewDialog.tsx";
 import { DeleteViewDialog } from "@frontend/components/home/DeleteViewDialog.tsx";
-import { SlidingText } from "@frontend/components/home/SlidingText.tsx";
 import { ViewAuthor } from "@frontend/components/home/ViewAuthor.tsx";
 import { ViewPicker } from "@frontend/components/home/ViewPicker.tsx";
 import { ViewEditor } from "@frontend/components/home/ViewEditor.tsx";
@@ -126,16 +126,20 @@ function HomeContent({
     }
   }
 
-  function page(body: ReactNode, controls?: ReactNode) {
+  function page(
+    body: ReactNode,
+    controls?: ReactNode,
+    picker?: (trigger: ReactElement) => ReactNode,
+  ) {
     return (
       <>
         {/* The editor has its own header with the name field. */}
-        {!isEditing && <PageHeader view={selected}>{controls}</PageHeader>}
-        {notice && (
-          <p role="status" className="mt-4">
-            {notice}
-          </p>
+        {!isEditing && (
+          <PageHeader view={selected} picker={picker}>
+            {controls}
+          </PageHeader>
         )}
+        {notice && <output className="mt-4 block">{notice}</output>}
         {isEditing ? (
           body
         ) : (
@@ -201,23 +205,6 @@ function HomeContent({
       />
     ),
     <>
-      <ViewPicker
-        views={views.data}
-        selectedId={selected.viewId}
-        user={me.data}
-        onSelect={(viewId) => {
-          onNotice(null);
-          void navigate({ search: { view: viewId } });
-        }}
-        onNewView={openNewView}
-      />
-      <CustomizeButton
-        // Until the profile loads, nobody is told they lack permission.
-        allowed={canEdit}
-        permissionKnown={me.data !== undefined}
-        opening={startingEdit}
-        onClick={() => void startCustomizing(selected.viewId)}
-      />
       {/* Deleting is otherwise done while customizing, which someone who can
           delete a view but not edit it, like a Global Admin on another
           person's view, can't do. */}
@@ -229,7 +216,29 @@ function HomeContent({
             onDeleted={() => onNotice(`Deleted ${selected.name}.`)}
           />
         )}
+      <GenerateReportButton key={selected.viewId} view={selected} />
+      <CustomizeButton
+        // Until the profile loads, nobody is told they lack permission.
+        allowed={canEdit}
+        permissionKnown={me.data !== undefined}
+        opening={startingEdit}
+        onClick={() => void startCustomizing(selected.viewId)}
+      />
     </>,
+    (trigger) => (
+      <ViewPicker
+        views={views.data}
+        selectedId={selected.viewId}
+        user={me.data}
+        onSelect={(viewId) => {
+          onNotice(null);
+          void navigate({ search: { view: viewId } });
+        }}
+        onNewView={openNewView}
+      >
+        {trigger}
+      </ViewPicker>
+    ),
   );
 }
 
@@ -247,12 +256,14 @@ function DeleteViewButton({
     <>
       <Button
         ref={button}
-        variant="danger"
-        size="toolbar"
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Delete view"
+        title="Delete view"
         onClick={() => setOpen(true)}
-        className="w-29.25"
+        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
       >
-        Delete view
+        <TrashIcon className="size-5" />
       </Button>
       <DeleteViewDialog
         view={view}
@@ -289,17 +300,19 @@ function CustomizeButton({
         disabled={opening}
         size="toolbar"
         onClick={onClick}
-        className="w-37"
+        className="w-24"
       >
-        {opening ? "Opening…" : "Customize view"}
+        <PencilSimpleIcon />
+        {opening ? "Opening…" : "Edit"}
       </Button>
     );
   }
 
   if (!permissionKnown) {
     return (
-      <Button disabled size="toolbar" className="w-37">
-        Customize view
+      <Button disabled size="toolbar" className="w-24">
+        <PencilSimpleIcon />
+        Edit
       </Button>
     );
   }
@@ -313,9 +326,10 @@ function CustomizeButton({
           // Unlike `disabled`, this keeps the button hoverable and focusable,
           // which the tooltip needs. The look and the missing click are added by
           // hand to match.
-          className="w-37 cursor-not-allowed opacity-50 hover:bg-primary"
+          className="w-24 cursor-not-allowed opacity-50 hover:bg-primary"
         >
-          Customize view
+          <PencilSimpleIcon />
+          Edit
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={6}>
@@ -327,30 +341,61 @@ function CustomizeButton({
 
 function PageHeader({
   view,
+  picker,
   children,
 }: {
   view: View | undefined;
+  /** Wraps the given button in the view menu, so the title block opens it. */
+  picker?: (trigger: ReactElement) => ReactNode;
   children?: ReactNode;
 }) {
   return (
-    // A name up to the length limit would otherwise wrap or run off the page,
-    // so the title stays on one line and slides on hover.
-    <header className="flex flex-col gap-3">
-      <h1
-        data-testid="homepage"
-        className="group/slide text-[2.1875rem] leading-none font-semibold"
-      >
-        <SlidingText>{view?.name ?? "Home"}</SlidingText>
-      </h1>
-      <div className="flex min-h-8 items-center justify-between gap-4">
-        {view && <ViewAuthor uid={view.authorUid} />}
-        {children && (
-          <div className="ml-auto flex shrink-0 items-center gap-2.5">
-            {children}
-          </div>
+    // Two rows: the title, then the author with the buttons beside it. They
+    // match the editor's header, so the buttons stay put when customizing
+    // starts.
+    <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3">
+      {/* Only as wide as the title or author, whichever is wider, so the
+          clickable area ends where the text does. */}
+      <div className="group relative row-span-2 grid min-w-0 grid-rows-subgrid justify-self-start">
+        {/* A name up to the length limit would otherwise wrap or run off the
+            page, so it stays on one line and the full name shows on hover. */}
+        <h1
+          data-testid="homepage"
+          className="flex min-w-0 items-center gap-2 text-[2.1875rem] leading-none font-semibold"
+        >
+          {/* The padding, cancelled by the negative margin, gives letters like
+              "g" room below the line, which `truncate` would otherwise clip. */}
+          <span className="-my-2 truncate py-2" title={view?.name}>
+            {view?.name ?? "Home"}
+          </span>
+          {picker && (
+            <CaretDownIcon
+              aria-hidden="true"
+              weight="bold"
+              className="size-6 shrink-0 transition-transform group-has-data-[state=open]:rotate-180"
+            />
+          )}
+        </h1>
+        <div className="flex min-h-8 min-w-0 items-center">
+          {view && <ViewAuthor uid={view.authorUid} />}
+        </div>
+        {/* Laid over the title and author rather than wrapping them, since a
+            button can't contain a heading. The tint is see-through so the
+            text shows under it. */}
+        {picker?.(
+          <button
+            type="button"
+            aria-label="Choose a view"
+            className="absolute -inset-x-3 -inset-y-2 rounded-lg outline-none hover:bg-foreground/5 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none data-[state=open]:bg-foreground/5"
+          />,
         )}
       </div>
-      <Separator className="mt-4" />
+      {children && (
+        <div className="col-start-2 row-start-2 flex items-center gap-2.5">
+          {children}
+        </div>
+      )}
+      <Separator className="col-span-2 mt-4" />
     </header>
   );
 }
@@ -406,8 +451,7 @@ function ViewDetails({
             <ViewCard
               // oxlint-disable-next-line react/no-array-index-key -- cards have no id and names can repeat; this list never reorders while viewing.
               key={i}
-              name={chart.name}
-              width={chartWidth(chart)}
+              chart={chart}
             />
           ))}
           {charts.length === 0 && onAddAnalytic && (

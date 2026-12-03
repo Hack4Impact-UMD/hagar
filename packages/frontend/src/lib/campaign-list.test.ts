@@ -59,8 +59,8 @@ describe("campaignStatus", () => {
   const status = (start: number, end: number) =>
     campaignStatus({ startDate: day(start), endDate: day(end) }, TODAY);
 
-  it("is Not Started until the start day", () => {
-    expect(status(1, 10)).toBe("Not Started");
+  it("is Not started until the start day", () => {
+    expect(status(1, 10)).toBe("Not started");
   });
 
   it("is Active from the start day through the end day", () => {
@@ -171,7 +171,7 @@ describe("filterCampaigns", () => {
   });
 
   it("matches any of the chosen statuses", () => {
-    expect(ids({ statuses: ["Active", "Not Started"] })).toEqual([
+    expect(ids({ statuses: ["Active", "Not started"] })).toEqual([
       "active",
       "upcoming",
     ]);

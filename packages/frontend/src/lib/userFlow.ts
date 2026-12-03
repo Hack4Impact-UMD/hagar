@@ -1,3 +1,4 @@
+import { REPORT_PRINT_PATH } from "@repo/common";
 import type { UserProfile, UserStage } from "@repo/common";
 
 const STAGE_PAGES = {
@@ -27,9 +28,14 @@ export function homeFor(profile: UserProfile | null): FlowPage {
   return profile ? STAGE_PAGES[profile.stage] : "/login";
 }
 
+// Pages the backend's headless browser opens to print a report. That browser
+// never signs in, and the page draws only what the backend sets on it, so it
+// has to open for every visitor.
+const PRINT_PAGES = new Set<string>([REPORT_PRINT_PATH]);
+
 /**
  * Where to send a user who asked for `pathname`, or `null` to let them
- * through. Signed-out users may only sign in or sign up, users in onboarding
+ * through. Print pages open for everyone. Signed-out users may only sign in or sign up, users in onboarding
  * are pinned to their stage's page, and active users may go anywhere except
  * the sign-in and onboarding pages.
  */
@@ -37,6 +43,8 @@ export function redirectFor(
   profile: UserProfile | null,
   pathname: string,
 ): FlowPage | null {
+  if (PRINT_PAGES.has(pathname)) return null;
+
   if (!profile) {
     return (SIGNED_OUT_PAGES as readonly string[]).includes(pathname)
       ? null
