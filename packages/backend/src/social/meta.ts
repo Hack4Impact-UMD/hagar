@@ -30,14 +30,14 @@ type APIAccount = {
 };
 
 type APIPost = {
-    id: string; 
-    caption: string; 
-    permalink: string; 
-    postedAt: string; 
-    likes: number; 
-    comments: number;
-    shares: number;
-    links:string[];
+  id: string;
+  caption: string;
+  permalink: string;
+  postedAt: string;
+  likes: number;
+  comments: number;
+  shares: number;
+  links: string[];
 };
 
 const GRAPH = "https://graph.facebook.com/v27.0";
@@ -56,7 +56,7 @@ function userToken(): string {
         fileURLToPath(new URL("../../.env.local", import.meta.url)),
       );
     } catch {
-        //empty because specific errors errors can be throw w/ location
+      //empty because specific errors errors can be throw w/ location
     }
   }
   const t = process.env.META_ACCESS_TOKEN;
@@ -199,8 +199,8 @@ async function facebookDays(
     for (const v of metric.values ?? []) {
       if (!key || !v.end_time) continue;
       const end = Date.parse(metaDate(v.end_time));
-      if (end > Date.now()) continue; 
-      const date = new Date(end - millisecInDay).toISOString().slice(0, 10); 
+      if (end > Date.now()) continue;
+      const date = new Date(end - millisecInDay).toISOString().slice(0, 10);
       const row = byDate.get(date) ?? {
         date,
         views: 0,
@@ -330,18 +330,21 @@ async function saveAccount(a: APIAccount): Promise<void> {
   await (doc?.ref ?? col.doc()).set(record);
 }
 
-
 const FB_ATT = "unshimmed_url,url,target{url}";
 const FB_FIELDS =
   `id,message,created_time,permalink_url,attachments{${FB_ATT},subattachments{${FB_ATT}}},` +
   "reactions.summary(true).limit(0),comments.summary(true).limit(0),shares";
-const IG_FIELDS = "id,caption,media_product_type,permalink,timestamp,like_count,comments_count";
+const IG_FIELDS =
+  "id,caption,media_product_type,permalink,timestamp,like_count,comments_count";
 const URL_RE = /https?:\/\/[^\s<>"]+/g;
 
 function attachmentLinks(att: any): string[] {
-  return [att.unshimmed_url, att.target?.url, att.url, ...(att.subattachments?.data ?? []).flatMap(attachmentLinks)].filter(
-    Boolean,
-  );
+  return [
+    att.unshimmed_url,
+    att.target?.url,
+    att.url,
+    ...(att.subattachments?.data ?? []).flatMap(attachmentLinks),
+  ].filter(Boolean);
 }
 
 function facebookPost(p: any): APIPost {
@@ -354,7 +357,10 @@ function facebookPost(p: any): APIPost {
     likes: num(p.reactions?.summary?.total_count),
     comments: num(p.comments?.summary?.total_count),
     shares: num(p.shares?.count),
-    links: [...(caption.match(URL_RE) ?? []), ...(p.attachments?.data ?? []).flatMap(attachmentLinks)],
+    links: [
+      ...(caption.match(URL_RE) ?? []),
+      ...(p.attachments?.data ?? []).flatMap(attachmentLinks),
+    ],
   };
 }
 
@@ -366,7 +372,7 @@ function instagramPost(m: any): APIPost | undefined {
     caption,
     permalink: m.permalink ?? `https://www.instagram.com/p/${m.id}/`,
     postedAt: metaDate(m.timestamp),
-    likes: num(m.like_count), 
+    likes: num(m.like_count),
     comments: num(m.comments_count),
     shares: 0,
     links: caption.match(URL_RE) ?? [],
@@ -375,15 +381,25 @@ function instagramPost(m: any): APIPost | undefined {
 
 async function fetchPosts(a: APIAccount): Promise<APIPost[]> {
   if (a.platform === "Facebook") {
-    const posts = await graphAll<any>(`${a.id}/published_posts`, a.token, { fields: FB_FIELDS, limit: 25 });
+    const posts = await graphAll<any>(`${a.id}/published_posts`, a.token, {
+      fields: FB_FIELDS,
+      limit: 25,
+    });
     return posts.map(facebookPost);
   }
-  const media = await graphAll<any>(`${a.id}/media`, a.token, { fields: IG_FIELDS, limit: 50 });
+  const media = await graphAll<any>(`${a.id}/media`, a.token, {
+    fields: IG_FIELDS,
+    limit: 50,
+  });
   return media.flatMap((m) => instagramPost(m) ?? []);
 }
 
-async function fetchPost(a: APIAccount, id: string): Promise<APIPost | undefined> {
-  if (a.platform === "Facebook") return facebookPost(await graph(id, a.token, { fields: FB_FIELDS }));
+async function fetchPost(
+  a: APIAccount,
+  id: string,
+): Promise<APIPost | undefined> {
+  if (a.platform === "Facebook")
+    return facebookPost(await graph(id, a.token, { fields: FB_FIELDS }));
   return instagramPost(await graph(id, a.token, { fields: IG_FIELDS }));
 }
 
@@ -398,7 +414,7 @@ function findUtmCode(links: string[]): string | undefined {
       const code = url.searchParams.get("utm_campaign");
       if (code && code.length <= 500) return code;
     } catch {
-        //Skips malformed link
+      //Skips malformed link
     }
   }
   return undefined;
@@ -406,15 +422,27 @@ function findUtmCode(links: string[]): string | undefined {
 
 async function fetchInsights(a: APIAccount, id: string) {
   const metrics =
-    a.platform === "Facebook" ? "post_media_view,post_total_media_view_unique" : "views,reach,shares,saved";
-  const res = await graphOrUndef<APIInsights>(`${id}/insights`, a.token, { metric: metrics });
+    a.platform === "Facebook"
+      ? "post_media_view,post_total_media_view_unique"
+      : "views,reach,shares,saved";
+  const res = await graphOrUndef<APIInsights>(`${id}/insights`, a.token, {
+    metric: metrics,
+  });
   const get = (name: string): number | undefined => {
     const v = res?.data.find((m) => m.name === name)?.values?.[0]?.value;
     return typeof v === "number" ? num(v) : undefined;
   };
   return a.platform === "Facebook"
-    ? { views: get("post_media_view"), reach: get("post_total_media_view_unique") }
-    : { views: get("views"), reach: get("reach"), shares: get("shares"), saves: get("saved") };
+    ? {
+        views: get("post_media_view"),
+        reach: get("post_total_media_view_unique"),
+      }
+    : {
+        views: get("views"),
+        reach: get("reach"),
+        shares: get("shares"),
+        saves: get("saved"),
+      };
 }
 
 async function savePost(a: APIAccount, post: APIPost): Promise<void> {
@@ -424,11 +452,16 @@ async function savePost(a: APIAccount, post: APIPost): Promise<void> {
     .where("platformPostID", "==", post.id)
     .limit(1)
     .get();
-  const doc = found.docs[0]; 
+  const doc = found.docs[0];
   const old = doc?.data() as StoredMetaPostRecord | undefined;
   const prev = old?.snapshots.at(-1);
 
-  const insights: { views?: number; reach?: number; shares?: number; saves?: number } = await fetchInsights(a, post.id);
+  const insights: {
+    views?: number;
+    reach?: number;
+    shares?: number;
+    saves?: number;
+  } = await fetchInsights(a, post.id);
   const now = new Date().toISOString();
 
   const snapshot: MetaPostSnapshot = {
@@ -437,13 +470,29 @@ async function savePost(a: APIAccount, post: APIPost): Promise<void> {
     reach: insights.reach ?? prev?.reach ?? 0,
     likes: post.likes,
     comments: post.comments,
-    shares: a.platform === "Instagram" ? (insights.shares ?? prev?.shares ?? 0) : post.shares,
-    ...(a.platform === "Instagram" ? { saves: insights.saves ?? prev?.saves ?? 0 } : {}),
+    shares:
+      a.platform === "Instagram"
+        ? (insights.shares ?? prev?.shares ?? 0)
+        : post.shares,
+    ...(a.platform === "Instagram"
+      ? { saves: insights.saves ?? prev?.saves ?? 0 }
+      : {}),
   };
 
-  const keys = ["views", "reach", "likes", "comments", "shares", "saves"] as const;
+  const keys = [
+    "views",
+    "reach",
+    "likes",
+    "comments",
+    "shares",
+    "saves",
+  ] as const;
   const changed = !prev || keys.some((k) => prev[k] !== snapshot[k]);
-  const snapshots = !old ? [snapshot] : changed ? [...old.snapshots, snapshot] : old.snapshots;
+  const snapshots = !old
+    ? [snapshot]
+    : changed
+      ? [...old.snapshots, snapshot]
+      : old.snapshots;
 
   const utmCode = findUtmCode(post.links);
   const record = {
@@ -453,13 +502,14 @@ async function savePost(a: APIAccount, post: APIPost): Promise<void> {
     platformPostID: post.id,
     caption: post.caption,
     permalink: post.permalink,
-    ...(utmCode ? { utmCode } : {}), 
+    ...(utmCode ? { utmCode } : {}),
     postedAt: post.postedAt,
     lastFetchedAt: now,
     snapshots,
   };
   const checked = StoredMetaPostRecord(record);
-  if (checked instanceof type.errors) throw new Error(`Post ${post.id}: ${checked.summary}`);
+  if (checked instanceof type.errors)
+    throw new Error(`Post ${post.id}: ${checked.summary}`);
   await (doc?.ref ?? col.doc()).set(record);
 }
 
@@ -497,7 +547,9 @@ export async function syncPost(
       .get();
     const known = existing.docs[0]?.data().platformAccountID;
     if (!known) {
-      throw new Error(`Instagram post ${platformPostID} not found; run syncAccount first`);
+      throw new Error(
+        `Instagram post ${platformPostID} not found; run syncAccount first`,
+      );
     }
     accountId = known;
   }
@@ -508,7 +560,8 @@ export async function syncPost(
     .where("platformAccountID", "==", accountId)
     .limit(1)
     .get();
-  if (accountDocs.empty) throw new Error(`${platform} account ${accountId} is not synced yet`);
+  if (accountDocs.empty)
+    throw new Error(`${platform} account ${accountId} is not synced yet`);
 
   const account = await findAccount(platform, accountId);
   const post = await fetchPost(account, platformPostID);
