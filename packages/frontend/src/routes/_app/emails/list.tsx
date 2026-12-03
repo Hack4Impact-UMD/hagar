@@ -668,22 +668,31 @@ function DateSentCell({
             : `Add date sent for ${email.name}`
         }
         className={
-          email.sentAt
-            ? "inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-muted-foreground transition-colors hover:border-border hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            : "inline-flex cursor-pointer items-center gap-1.5 font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          open
+            ? "inline-flex cursor-pointer items-center gap-2 rounded-lg border border-primary bg-background px-2.5 py-1 text-foreground"
+            : email.sentAt
+              ? "group inline-flex cursor-pointer items-center gap-2 rounded-lg border border-transparent px-2.5 py-1 text-muted-foreground transition-colors hover:border-border hover:bg-muted/60 hover:text-foreground"
+              : "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-transparent px-2 py-1 font-medium text-primary hover:underline"
         }
       >
         {email.sentAt ? (
           <>
+            <span>{formatSentDate(email.sentAt)}</span>
             <CalendarBlankIcon
-              className="size-4 text-muted-foreground"
+              className={
+                open
+                  ? "size-4 text-primary"
+                  : "size-4 opacity-0 transition-opacity group-hover:opacity-100"
+              }
               aria-hidden
             />
-            <span>{formatSentDate(email.sentAt)}</span>
           </>
         ) : (
           <>
-            <CalendarBlankIcon className="size-4" aria-hidden />
+            <CalendarBlankIcon
+              className={open ? "size-4 text-primary" : "size-4"}
+              aria-hidden
+            />
             <span>Add date</span>
           </>
         )}
@@ -838,6 +847,7 @@ function EmailRow({
                 View
               </DropdownMenuItem>
               <DropdownMenuItem
+                className="ml-auto"
                 onSelect={() => {
                   onEditRecipients(email.emailCampaignId);
                 }}
