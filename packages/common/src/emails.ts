@@ -89,3 +89,37 @@ export type EmailListSummary = { emailListId: string } & Pick<
   EmailList,
   "name" | "platform"
 >;
+
+export type EmailEngagementMetrics = {
+  openRate: number;
+  clickRate: number;
+  ctor: number;
+  uniqOpens: number;
+  uniqClicks: number;
+};
+
+/**
+ * this derives Open Rate, Click Rate, and CTOR percentages (0–100) from `sent` and
+ * the most recent snapshot. Returns `undefined` when recipient count or
+ * snapshot stats are unavailable, so we can have this calculation helper without mounting to a React component
+ */
+export function emailEngagementMetrics(
+  email: Pick<EmailCampaignRecord, "sent" | "snapshots">,
+): EmailEngagementMetrics | undefined {
+  if (email.sent === undefined) return undefined;
+  const latest = email.snapshots.at(-1);
+  if (!latest) return undefined;
+
+  const openRate = email.sent > 0 ? (latest.uniqOpens / email.sent) * 100 : 0;
+  const clickRate = email.sent > 0 ? (latest.uniqClicks / email.sent) * 100 : 0;
+  const ctor =
+    latest.uniqOpens > 0 ? (latest.uniqClicks / latest.uniqOpens) * 100 : 0;
+
+  return {
+    openRate,
+    clickRate,
+    ctor,
+    uniqOpens: latest.uniqOpens,
+    uniqClicks: latest.uniqClicks,
+  };
+}

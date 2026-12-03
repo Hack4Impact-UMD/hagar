@@ -9,6 +9,7 @@ import {
   SignOutIcon,
   UserIcon,
   UsersThreeIcon,
+  EnvelopeIcon,
 } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
@@ -31,6 +32,12 @@ const NAV_ITEMS = [
     title: "Campaigns",
     to: "/campaigns",
     icon: ClipboardTextIcon,
+    admin: false,
+  },
+  {
+    title: "Emails",
+    to: "/emails/list",
+    icon: EnvelopeIcon,
     admin: false,
   },
   {
