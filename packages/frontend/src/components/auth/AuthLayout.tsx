@@ -21,7 +21,7 @@ export function AuthLayout({
       <div className="flex-1 min-w-0 flex flex-col mx-4 sm:mx-8 my-6 sm:my-7.25">
         <img
           src="/logo-full.svg"
-          alt="Hagar Logo"
+          alt="Hagar logo"
           className="w-28 sm:w-38.25"
         />
         {/* Centered in the space left under the logo, so the form's

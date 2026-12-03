@@ -1,6 +1,5 @@
 import { type } from "arktype";
-import type { UtcDateString } from "@common/dates.ts";
-import { pointInTime } from "@common/dates.ts";
+import { pointInTime, utcDateString } from "@common/dates.ts";
 import { EmailCampaignMetric } from "@common/emails.ts";
 
 // Length caps exist only to bound abuse. They sit far above any real value.
@@ -9,8 +8,12 @@ const name = type("1 <= string <= 500");
 /** Charts sit on a 3-column grid, so a width is the number of columns it spans. */
 export type ChartWidth = 1 | 2 | 3;
 
+// Any "#rrggbb" color, so the editor can offer new colors without a migration.
+const color = type("/^#[0-9a-fA-F]{6}$/");
+
 /**
- * Every chart has a `name`. `chartId` says which kind of chart it is, and so
+ * Every chart has a `name`, and a `color` once one is picked; charts without
+ * one use the app's default. `chartId` says which kind of chart it is, and so
  * which `params` it takes and how wide it is. Each chart kind is declared once
  * with `defineChart`, which pins `chartId` to a literal so the kinds form a
  * union discriminated on it. The width belongs to the kind, not to a chart, so
@@ -24,7 +27,12 @@ function defineChart<const Id extends string, const Params extends object>(
   return {
     chartId,
     width,
-    definition: type({ name, chartId: type.unit(chartId), params }),
+    definition: type({
+      name,
+      "color?": color,
+      chartId: type.unit(chartId),
+      params,
+    }),
   };
 }
 
@@ -106,6 +114,11 @@ export type ChartDataInput = typeof chartDataInput.infer;
  * A point-in-time chart has one value, or `null` if its first snapshot is
  * after that time. An over-time chart has its points oldest first.
  */
-export type ChartData =
-  | { type: "VALUE"; value: number | null }
-  | { type: "SERIES"; points: { at: UtcDateString; value: number }[] };
+export const chartData = type({
+  type: "'VALUE'",
+  value: "number | null",
+}).or({
+  type: "'SERIES'",
+  points: type({ at: utcDateString, value: "number" }).array(),
+});
+export type ChartData = typeof chartData.infer;

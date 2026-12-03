@@ -1,6 +1,7 @@
 ﻿import { MAX_REPORT_BYTES, reportFilePath } from "@repo/common";
 import type {
   ActiveUserProfile,
+  ReportPrintData,
   StoredReport,
   StoredView,
   UserRole,
@@ -9,20 +10,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chart } from "@backend/testing/charts.ts";
 import { fakeFirestore } from "@backend/testing/fakeFirestore.ts";
 import {
-  assertUploadedReport,
   createReport,
+  deleteReport,
   getReport,
   listReports,
   reportNotFound,
   toReport,
 } from "@backend/services/reports.ts";
 
-type FileMetadata = { contentType?: string; size?: string | number };
 const bucket = vi.hoisted(() => {
   const file = {
-    exists: vi.fn<() => Promise<[boolean]>>(),
-    getMetadata: vi.fn<() => Promise<[FileMetadata]>>(),
-    download: vi.fn<() => Promise<[Buffer]>>(),
+    save: vi.fn<(data: Buffer, options: object) => Promise<void>>(),
+    delete: vi.fn<(options: { ignoreNotFound: boolean }) => Promise<void>>(),
   };
   return { file, fileAt: vi.fn<(path: string) => typeof file>(() => file) };
 });
@@ -30,15 +29,17 @@ vi.mock("firebase-admin/storage", () => ({
   getStorage: () => ({ bucket: () => ({ file: bucket.fileAt }) }),
 }));
 
+// Printing needs a real browser, so the tests stand in a small PDF.
+const printer = vi.hoisted(() => ({
+  renderReportPdf: vi.fn<(data: ReportPrintData) => Promise<Buffer>>(),
+}));
+vi.mock("@backend/services/reportPdf.ts", () => printer);
+
 beforeEach(() => {
   vi.clearAllMocks();
-  // By default the client has uploaded a small PDF.
-  bucket.file.exists.mockResolvedValue([true]);
-  bucket.file.getMetadata.mockResolvedValue([
-    { contentType: "application/pdf", size: "1234" },
-  ]);
-  // A ranged download returns only the bytes asked for.
-  bucket.file.download.mockResolvedValue([Buffer.from("%PDF-")]);
+  printer.renderReportPdf.mockResolvedValue(Buffer.from("%PDF-1.7"));
+  bucket.file.save.mockResolvedValue();
+  bucket.file.delete.mockResolvedValue();
 });
 
 afterEach(() => {
@@ -153,71 +154,6 @@ describe("toReport", () => {
 describe("reportNotFound", () => {
   it("is a NOT_FOUND error", () => {
     expect(reportNotFound()).toMatchObject({ code: "NOT_FOUND" });
-  });
-});
-
-describe("assertUploadedReport", () => {
-  const path = reportFilePath("ownerShared", id(9));
-
-  it("accepts a PDF that has been uploaded, checking the right file", async () => {
-    await expect(assertUploadedReport(path)).resolves.toBeUndefined();
-    expect(bucket.fileAt).toHaveBeenCalledWith(path);
-  });
-
-  it("refuses a report that was never uploaded", async () => {
-    bucket.file.exists.mockResolvedValue([false]);
-
-    await expect(assertUploadedReport(path)).rejects.toMatchObject({
-      code: "BAD_REQUEST",
-    });
-  });
-
-  it("refuses a file that is not a PDF", async () => {
-    bucket.file.getMetadata.mockResolvedValue([
-      { contentType: "text/html", size: "10" },
-    ]);
-
-    await expect(assertUploadedReport(path)).rejects.toMatchObject({
-      code: "BAD_REQUEST",
-    });
-  });
-
-  it("refuses a file labelled as a PDF whose content is not one", async () => {
-    bucket.file.download.mockResolvedValue([Buffer.from("<html")]);
-
-    await expect(assertUploadedReport(path)).rejects.toMatchObject({
-      code: "BAD_REQUEST",
-    });
-  });
-
-  it("reads only the first bytes of the file", async () => {
-    await assertUploadedReport(path);
-
-    expect(bucket.file.download).toHaveBeenCalledWith({ start: 0, end: 4 });
-  });
-
-  it("refuses a file whose size is unknown", async () => {
-    bucket.file.getMetadata.mockResolvedValue([
-      { contentType: "application/pdf" },
-    ]);
-
-    await expect(assertUploadedReport(path)).rejects.toMatchObject({
-      code: "BAD_REQUEST",
-    });
-  });
-
-  it("refuses a PDF over the size limit but accepts one at it", async () => {
-    bucket.file.getMetadata.mockResolvedValue([
-      { contentType: "application/pdf", size: String(MAX_REPORT_BYTES) },
-    ]);
-    await expect(assertUploadedReport(path)).resolves.toBeUndefined();
-
-    bucket.file.getMetadata.mockResolvedValue([
-      { contentType: "application/pdf", size: String(MAX_REPORT_BYTES + 1) },
-    ]);
-    await expect(assertUploadedReport(path)).rejects.toMatchObject({
-      code: "BAD_REQUEST",
-    });
   });
 });
 
@@ -355,6 +291,18 @@ describe("getReport", () => {
 });
 
 describe("createReport", () => {
+  /** What the print page was asked to draw, and the PDF's destination. */
+  function printed() {
+    const [data] = printer.renderReportPdf.mock.calls[0] ?? [];
+    return data;
+  }
+
+  /** How many reports exist, to show a failed attempt recorded none. */
+  async function reportCount(db: ReturnType<typeof seeded>["db"]) {
+    const snap = await db.collection("reports").get();
+    return snap.size;
+  }
+
   it("records a report of the view as it is now", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(NOW));
@@ -362,7 +310,6 @@ describe("createReport", () => {
 
     const created = await createReport(db, owner, {
       viewId: "ownerShared",
-      reportId: id(9),
       notes: "For the board",
     });
 
@@ -371,30 +318,108 @@ describe("createReport", () => {
       charts: VIEWS.ownerShared?.charts ?? [],
       takenAt: NOW,
       notes: "For the board",
-      path: reportFilePath("ownerShared", id(9)),
+      path: reportFilePath("ownerShared", created.reportId),
       requesterUid: owner.uid,
     };
-    expect(created).toEqual({ reportId: id(9), ...expected });
-    expect(doc("reports", id(9))).toEqual(expected);
+    expect(created).toEqual({ reportId: created.reportId, ...expected });
+    expect(doc("reports", created.reportId)).toEqual(expected);
   });
 
-  it("checks the PDF at the path it records", async () => {
+  it("gives each report its own id, which is its PDF's file name", async () => {
     const { db } = seeded();
 
-    await createReport(db, owner, { viewId: "ownerShared", reportId: id(9) });
+    const first = await createReport(db, owner, { viewId: "ownerShared" });
+    const second = await createReport(db, owner, { viewId: "ownerShared" });
 
-    expect(bucket.fileAt).toHaveBeenCalledWith(
-      reportFilePath("ownerShared", id(9)),
-    );
+    expect(first.reportId).not.toBe(second.reportId);
+    expect(first.path).toBe(`reports/ownerShared/${first.reportId}.pdf`);
+  });
+
+  it("prints the view's name, the time and each chart's numbers", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(NOW));
+    const { db } = fakeFirestore({
+      views: VIEWS,
+      "email-lists": {
+        "list-1": {
+          platform: "Klaviyo",
+          platformListID: "k-donors",
+          name: "Donors",
+          lastFetchedAt: NOW,
+          snapshots: [{ count: 42, fetchedAt: "2024-01-01T00:00:00.000Z" }],
+        },
+      },
+    });
+
+    await createReport(db, owner, { viewId: "ownerShared" });
+
+    expect(printed()).toEqual({
+      viewName: VIEWS.ownerShared?.name,
+      takenAt: NOW,
+      charts: (VIEWS.ownerShared?.charts ?? []).map((c) => ({
+        chart: c,
+        data: { type: "VALUE", value: 42 },
+      })),
+    });
+  });
+
+  it("stores the PDF it printed at the path it records, to be opened in the browser", async () => {
+    const { db } = seeded();
+
+    const created = await createReport(db, owner, { viewId: "ownerShared" });
+
+    expect(bucket.fileAt).toHaveBeenCalledWith(created.path);
+    expect(bucket.file.save).toHaveBeenCalledWith(Buffer.from("%PDF-1.7"), {
+      contentType: "application/pdf",
+      resumable: false,
+      metadata: {
+        contentDisposition: "inline",
+        metadata: { firebaseStorageDownloadTokens: expect.any(String) },
+      },
+    });
+  });
+
+  it("prints a chart with no numbers when its list or email is gone", async () => {
+    // `seeded()` has no email lists, so every chart's source is missing.
+    const { db } = seeded();
+
+    await createReport(db, owner, { viewId: "ownerShared" });
+
+    expect(printed()?.charts.map((c) => c.data)).toEqual([null, null]);
+  });
+
+  it("fails the report when a chart's numbers can't be read for another reason", async () => {
+    const { db } = fakeFirestore({
+      views: {
+        backwards: {
+          ...view("owner", "PRIVATE", []),
+          charts: [
+            {
+              name: "Growth",
+              chartId: "EMAIL_LIST_SIZE_OVER_TIME",
+              params: {
+                emailListId: "list-1",
+                start: { type: "STATIC", date: "2024-03-01T00:00:00.000Z" },
+                end: { type: "STATIC", date: "2024-01-01T00:00:00.000Z" },
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    await expect(
+      createReport(db, owner, { viewId: "backwards" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+    expect(printer.renderReportPdf).not.toHaveBeenCalled();
+    expect(bucket.file.save).not.toHaveBeenCalled();
   });
 
   it("defaults the notes to an empty string", async () => {
     const { db } = seeded();
 
-    const created = await createReport(db, owner, {
-      viewId: "ownerShared",
-      reportId: id(9),
-    });
+    const created = await createReport(db, owner, { viewId: "ownerShared" });
 
     expect(created.notes).toBe("");
   });
@@ -402,7 +427,7 @@ describe("createReport", () => {
   it("leaves the view itself untouched", async () => {
     const { db, doc } = seeded();
 
-    await createReport(db, owner, { viewId: "ownerShared", reportId: id(9) });
+    await createReport(db, owner, { viewId: "ownerShared" });
 
     expect(doc("views", "ownerShared")).toEqual(VIEWS.ownerShared);
   });
@@ -410,14 +435,11 @@ describe("createReport", () => {
   it("lets a Viewer take a report of a view they can see", async () => {
     const { db, doc } = seeded();
 
-    const created = await createReport(db, viewer, {
-      viewId: "ownerShared",
-      reportId: id(9),
-    });
+    const created = await createReport(db, viewer, { viewId: "ownerShared" });
 
     expect(created.viewId).toBe("ownerShared");
     expect(created.requesterUid).toBe(viewer.uid);
-    expect(doc("reports", id(9))).toBeDefined();
+    expect(doc("reports", created.reportId)).toBeDefined();
   });
 
   it("lets a Global Admin take a report of any existing view", async () => {
@@ -425,60 +447,198 @@ describe("createReport", () => {
 
     const created = await createReport(db, globalAdmin, {
       viewId: "otherPrivate",
-      reportId: id(9),
     });
 
     expect(created.charts).toEqual(VIEWS.otherPrivate?.charts);
     expect(created.requesterUid).toBe(globalAdmin.uid);
   });
 
-  it("throws NOT_FOUND for a view the actor can't see, writing nothing", async () => {
-    const { db, doc } = seeded();
+  it("throws NOT_FOUND for a view the actor can't see, printing nothing", async () => {
+    const { db } = seeded();
 
     await expect(
-      createReport(db, owner, { viewId: "otherPrivate", reportId: id(9) }),
+      createReport(db, owner, { viewId: "otherPrivate" }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
 
-    expect(doc("reports", id(9))).toBeUndefined();
+    expect(printer.renderReportPdf).not.toHaveBeenCalled();
+    expect(bucket.file.save).not.toHaveBeenCalled();
   });
 
   it("throws the same NOT_FOUND for an unknown view", async () => {
-    const { db, doc } = seeded();
+    const { db } = seeded();
 
     await expect(
-      createReport(db, owner, { viewId: "missing", reportId: id(9) }),
+      createReport(db, owner, { viewId: "missing" }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
-    expect(doc("reports", id(9))).toBeUndefined();
+    expect(printer.renderReportPdf).not.toHaveBeenCalled();
   });
 
-  it("throws BAD_REQUEST when the PDF was never uploaded, writing nothing", async () => {
-    bucket.file.exists.mockResolvedValue([false]);
-    const { db, doc } = seeded();
+  it("refuses a PDF over the size limit but accepts one at it", async () => {
+    const { db } = seeded();
 
+    printer.renderReportPdf.mockResolvedValue(
+      Buffer.alloc(MAX_REPORT_BYTES + 1),
+    );
     await expect(
-      createReport(db, owner, { viewId: "ownerShared", reportId: id(9) }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    expect(doc("reports", id(9))).toBeUndefined();
+      createReport(db, owner, { viewId: "ownerShared" }),
+    ).rejects.toMatchObject({ code: "PAYLOAD_TOO_LARGE" });
+    expect(bucket.file.save).not.toHaveBeenCalled();
+
+    printer.renderReportPdf.mockResolvedValue(Buffer.alloc(MAX_REPORT_BYTES));
+    await expect(
+      createReport(db, owner, { viewId: "ownerShared" }),
+    ).resolves.toBeDefined();
   });
 
-  it("throws BAD_REQUEST when the upload is not a PDF", async () => {
-    bucket.file.getMetadata.mockResolvedValue([
-      { contentType: "image/png", size: "10" },
-    ]);
-    const { db, doc } = seeded();
+  it("removes the PDF and records nothing when the view disappears while printing", async () => {
+    const { db } = seeded();
+    const before = await reportCount(db);
+    printer.renderReportPdf.mockImplementation(async () => {
+      await db.collection("views").doc("ownerShared").delete();
+      return Buffer.from("%PDF-1.7");
+    });
 
     await expect(
-      createReport(db, owner, { viewId: "ownerShared", reportId: id(9) }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    expect(doc("reports", id(9))).toBeUndefined();
+      createReport(db, owner, { viewId: "ownerShared" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    expect(bucket.file.delete).toHaveBeenCalledWith({ ignoreNotFound: true });
+    expect(await reportCount(db)).toBe(before);
   });
 
-  it("throws CONFLICT for a report id that is already recorded", async () => {
-    const { db, doc } = seeded();
+  it("removes the PDF and records nothing when the view becomes private while printing", async () => {
+    const { db } = seeded();
+    const before = await reportCount(db);
+    printer.renderReportPdf.mockImplementation(async () => {
+      await db
+        .collection("views")
+        .doc("ownerShared")
+        .set({
+          ...VIEWS.ownerShared,
+          authorUid: "other",
+          shareOption: "PRIVATE",
+        });
+      return Buffer.from("%PDF-1.7");
+    });
 
     await expect(
-      createReport(db, owner, { viewId: "ownerShared", reportId: id(2) }),
-    ).rejects.toMatchObject({ code: "CONFLICT" });
+      createReport(db, owner, { viewId: "ownerShared" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    expect(bucket.file.delete).toHaveBeenCalledTimes(1);
+    expect(await reportCount(db)).toBe(before);
+  });
+
+  it("still reports the original failure when removing the PDF fails too", async () => {
+    const { db } = seeded();
+    printer.renderReportPdf.mockImplementation(async () => {
+      await db.collection("views").doc("ownerShared").delete();
+      return Buffer.from("%PDF-1.7");
+    });
+    bucket.file.delete.mockRejectedValue(new Error("storage down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(
+      createReport(db, owner, { viewId: "ownerShared" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("deleteReport", () => {
+  /** Report 6 was taken by `other` on `owner`'s shared view. */
+  function seededWithOthersReport() {
+    return fakeFirestore({
+      views: VIEWS,
+      reports: {
+        ...REPORTS,
+        [id(6)]: report(6, "ownerShared", "2024-06-01T00:00:00.000Z", "other"),
+      },
+    });
+  }
+
+  it("lets whoever took the report delete it, along with its PDF", async () => {
+    const { db, doc } = seededWithOthersReport();
+
+    await deleteReport(db, other, { reportId: id(6) });
+
+    expect(doc("reports", id(6))).toBeUndefined();
+    expect(bucket.fileAt).toHaveBeenCalledExactlyOnceWith(
+      reportFilePath("ownerShared", id(6)),
+    );
+    expect(bucket.file.delete).toHaveBeenCalledExactlyOnceWith({
+      ignoreNotFound: true,
+    });
+  });
+
+  it("lets the view's author delete a report someone else took", async () => {
+    const { db, doc } = seededWithOthersReport();
+
+    await deleteReport(db, owner, { reportId: id(6) });
+
+    expect(doc("reports", id(6))).toBeUndefined();
+  });
+
+  it("lets a Global Admin delete any report on an existing view", async () => {
+    const { db, doc } = seeded();
+
+    await deleteReport(db, globalAdmin, { reportId: id(3) });
+
+    expect(doc("reports", id(3))).toBeUndefined();
+  });
+
+  it("leaves the other reports alone", async () => {
+    const { db, doc } = seeded();
+
+    await deleteReport(db, owner, { reportId: id(1) });
+
     expect(doc("reports", id(2))).toEqual(storedOf(id(2)));
+  });
+
+  it("throws FORBIDDEN for a reader of the view who neither took the report nor owns the view", async () => {
+    const { db, doc } = seeded();
+
+    for (const actorWithoutRights of [other, viewer]) {
+      await expect(
+        deleteReport(db, actorWithoutRights, { reportId: id(2) }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+
+    expect(doc("reports", id(2))).toEqual(storedOf(id(2)));
+    expect(bucket.file.delete).not.toHaveBeenCalled();
+  });
+
+  it("throws NOT_FOUND, not FORBIDDEN, for a report on someone else's private view", async () => {
+    const { db, doc } = seeded();
+
+    await expect(
+      deleteReport(db, other, { reportId: id(1) }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    expect(doc("reports", id(1))).toEqual(storedOf(id(1)));
+    expect(bucket.file.delete).not.toHaveBeenCalled();
+  });
+
+  it("throws NOT_FOUND for an unknown report and for one whose view is gone", async () => {
+    const { db } = seeded();
+
+    await expect(
+      deleteReport(db, globalAdmin, { reportId: id(9) }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(
+      deleteReport(db, globalAdmin, { reportId: id(5) }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("still succeeds when the PDF can't be removed", async () => {
+    const { db, doc } = seeded();
+    bucket.file.delete.mockRejectedValueOnce(new Error("storage is down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(
+      deleteReport(db, owner, { reportId: id(1) }),
+    ).resolves.toBeUndefined();
+
+    expect(doc("reports", id(1))).toBeUndefined();
+    expect(console.error).toHaveBeenCalled();
   });
 });

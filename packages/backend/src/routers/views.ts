@@ -1,6 +1,7 @@
 import {
   copyViewInput,
   createViewInput,
+  deleteViewInput,
   getViewInput,
   setViewShareOptionInput,
   updateViewInput,
@@ -9,6 +10,7 @@ import { activeProcedure, router } from "@backend/trpc/init.ts";
 import {
   copyView,
   createView,
+  deleteView,
   getView,
   listViews,
   setViewShareOption,
@@ -36,6 +38,10 @@ export const viewsRouter = router({
   update: activeProcedure
     .input(updateViewInput)
     .mutation(({ ctx, input }) => updateView(ctx.db, ctx.profile, input)),
+
+  delete: activeProcedure
+    .input(deleteViewInput)
+    .mutation(({ ctx, input }) => deleteView(ctx.db, ctx.profile, input)),
 
   setShareOption: activeProcedure
     .input(setViewShareOptionInput)

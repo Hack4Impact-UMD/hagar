@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { chart } from "@backend/testing/charts.ts";
 import type { Context } from "@backend/trpc/context.ts";
 import { createCaller } from "@backend/routers/index.ts";
+import type { UpdateCampaignInput } from "@repo/common";
 
 const details = {
   photoPath: "profile-photos/user-1/avatar",
@@ -60,6 +61,7 @@ vi.mock("@backend/services/campaigns.ts", () => {
     getCampaign: echoActor,
     createCampaign: echoActor,
     deleteCampaign: echoActor,
+    updateCampaign: echoActor,
     setCampaignNotes: echoActor,
     addLinkedItem: echoActor,
     removeLinkedItem: echoActor,
@@ -77,6 +79,7 @@ vi.mock("@backend/services/views.ts", () => {
     createView: echoActor,
     copyView: echoActor,
     updateView: echoActor,
+    deleteView: echoActor,
     setViewShareOption: echoActor,
   };
 });
@@ -88,6 +91,7 @@ vi.mock("@backend/services/reports.ts", () => {
     listReports: echoActor,
     getReport: echoActor,
     createReport: echoActor,
+    deleteReport: echoActor,
   };
 });
 
@@ -133,6 +137,22 @@ type Caller = ReturnType<typeof caller>;
 const campaignId = "campaign-1";
 const NOW_ISO = "2024-06-01T00:00:00.000Z";
 const item = { type: "EMAIL", id: "email-1" } as const;
+const newCampaign = {
+  name: "Spring launch",
+  region: "US",
+  color: "Blue",
+  startDate: "2026-10-01T00:00:00.000Z",
+  endDate: "2026-12-31T00:00:00.000Z",
+} as const;
+
+const campaignUpdate: UpdateCampaignInput = {
+  campaignId,
+  name: "Spring launch",
+  color: "Blue",
+  startDate: "2026-10-01T00:00:00.000Z",
+  endDate: "2026-12-31T00:00:00.000Z",
+  utmCodes: ["spring"],
+};
 
 const viewId = "view-1";
 
@@ -154,6 +174,7 @@ const viewWriteCalls = [
   (as: Caller) => as.views.create({ name: "Q3 overview" }),
   (as: Caller) => as.views.copy({ viewId }),
   (as: Caller) => as.views.update({ viewId, name: "Renamed" }),
+  (as: Caller) => as.views.delete({ viewId }),
   (as: Caller) =>
     as.views.setShareOption({ viewId, shareOption: "ANYONE_VIEW" }),
 ];
@@ -166,14 +187,15 @@ const reportCalls = [
   (as: Caller) => as.reports.list(),
   (as: Caller) => as.reports.list({ viewId }),
   (as: Caller) => as.reports.get({ reportId }),
-  (as: Caller) =>
-    as.reports.create({ viewId, reportId, notes: "For the board" }),
+  (as: Caller) => as.reports.create({ viewId, notes: "For the board" }),
+  (as: Caller) => as.reports.delete({ reportId }),
 ];
 
 // Approved users who are not Viewers.
 const editCalls = [
-  (as: Caller) => as.campaigns.create({ name: "Spring launch", region: "US" }),
+  (as: Caller) => as.campaigns.create(newCampaign),
   (as: Caller) => as.campaigns.delete({ campaignId }),
+  (as: Caller) => as.campaigns.update(campaignUpdate),
   (as: Caller) => as.campaigns.setNotes({ campaignId, notes: "New notes" }),
   (as: Caller) => as.campaigns.addLinkedItem({ campaignId, item }),
   (as: Caller) => as.campaigns.removeLinkedItem({ campaignId, item }),
@@ -259,7 +281,7 @@ describe("appRouter", () => {
     }
   });
 
-  it("lets a Viewer list, get and create reports, passing their profile on", async () => {
+  it("lets a Viewer list, get, create and delete reports, passing their profile on", async () => {
     for (const call of reportCalls) {
       await expect(call(viewer)).resolves.toEqual({ actor: "viewer-1" });
     }
@@ -269,13 +291,12 @@ describe("appRouter", () => {
     await expect(admin.reports.get({ reportId: "" })).rejects.toMatchObject({
       code: "BAD_REQUEST",
     });
+    await expect(admin.reports.delete({ reportId: "" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
     await expect(admin.reports.list({ viewId: "" })).rejects.toMatchObject({
       code: "BAD_REQUEST",
     });
-    // The report id is the name of the uploaded file, so it must be a UUID.
-    await expect(
-      admin.reports.create({ viewId, reportId: "report-1" }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
   it("rejects undeclared keys on report inputs so a report can't be forged", async () => {
@@ -285,10 +306,17 @@ describe("appRouter", () => {
         reportId,
         charts: [],
         takenAt: NOW_ISO,
-      } as { viewId: string; reportId: string }),
+      } as { viewId: string }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(
       admin.reports.list({ viewId, extra: 1 } as { viewId: string }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    // Links and notes have their own procedures.
+    await expect(
+      admin.campaigns.update({
+        ...campaignUpdate,
+        linkedItems: [],
+      } as typeof campaignUpdate),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
@@ -318,10 +346,16 @@ describe("appRouter", () => {
       }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(
-      admin.campaigns.create({ name: "", region: "US" }),
+      admin.campaigns.delete({ campaignId: "" }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(
-      admin.campaigns.delete({ campaignId: "" }),
+      admin.campaigns.create({ ...newCampaign, name: "" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      admin.campaigns.create({
+        ...newCampaign,
+        endDate: "2026-09-01T00:00:00.000Z",
+      }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
@@ -411,10 +445,9 @@ describe("appRouter", () => {
     // Otherwise a caller could set the links or `updatedAt` on create.
     await expect(
       admin.campaigns.create({
-        name: "Spring launch",
-        region: "US",
+        ...newCampaign,
         linkedItems: [item],
-      } as { name: string; region: "US" }),
+      } as typeof newCampaign),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 

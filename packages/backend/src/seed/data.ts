@@ -19,8 +19,8 @@ import type {
   StoredView,
   UserRegion,
   UserRole,
+  CampaignColor,
 } from "@repo/common";
-import type { Rgb } from "@backend/seed/assets.ts";
 
 /**
  * Seeded Auth users and the documents they own start with this, which is how
@@ -50,8 +50,8 @@ export type SeedUser = {
   displayName: string | null;
   emailVerified: boolean;
   profile: StoredUserProfile;
-  /** The colour of the avatar file to upload, or `null` when there is none. */
-  avatar: Rgb | null;
+  /** The file in `seed/avatars` to upload as the photo, or `null` when there is none. */
+  avatar: string | null;
 };
 
 export type SeedEmailCampaign = {
@@ -94,6 +94,13 @@ function daysAgo(now: Date, days: number): string {
   return new Date(now.getTime() - days * DAY_MS).toISOString();
 }
 
+// Campaign dates are whole days, stored as UTC midnight. Negative `days` is in the future.
+function utcDayAgo(now: Date, days: number): string {
+  return new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - days),
+  ).toISOString();
+}
+
 function uidOf(slug: string): string {
   return `${SEED_PREFIX}${slug}`;
 }
@@ -111,7 +118,7 @@ type UserSpec = {
     | "EMAIL VERIFICATION"
     | "AWAITING APPROVAL"
     | "ACTIVE";
-  avatar: Rgb | null;
+  avatar: string | null;
 };
 
 // One account per role and onboarding stage, with every region represented, so
@@ -125,7 +132,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Global Admin",
     region: "US",
     stage: "ACTIVE",
-    avatar: [198, 40, 40],
+    avatar: "admin.jpg",
   },
   {
     slug: "local-admin-us",
@@ -134,7 +141,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Local Admin",
     region: "US",
     stage: "ACTIVE",
-    avatar: [21, 101, 192],
+    avatar: "local-admin-us.jpg",
   },
   {
     slug: "local-admin-au",
@@ -143,7 +150,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Local Admin",
     region: "Australia",
     stage: "ACTIVE",
-    avatar: [46, 125, 50],
+    avatar: "local-admin-au.jpg",
   },
   {
     slug: "viewer-us",
@@ -152,7 +159,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Viewer",
     region: "US",
     stage: "ACTIVE",
-    avatar: [106, 27, 154],
+    avatar: "viewer-us.jpg",
   },
   {
     slug: "viewer-ca",
@@ -161,7 +168,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Viewer",
     region: "Canada",
     stage: "ACTIVE",
-    avatar: [239, 108, 0],
+    avatar: "viewer-ca.jpg",
   },
   {
     slug: "viewer-au",
@@ -170,7 +177,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Viewer",
     region: "Australia",
     stage: "ACTIVE",
-    avatar: [0, 131, 143],
+    avatar: "viewer-au.jpg",
   },
   {
     slug: "viewer-nz",
@@ -179,7 +186,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Viewer",
     region: "New Zealand",
     stage: "ACTIVE",
-    avatar: [173, 20, 87],
+    avatar: "viewer-nz.jpg",
   },
   {
     slug: "awaiting-approval",
@@ -188,7 +195,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Viewer",
     region: "Canada",
     stage: "AWAITING APPROVAL",
-    avatar: [93, 64, 55],
+    avatar: "awaiting-approval.jpg",
   },
   {
     slug: "email-verification",
@@ -197,7 +204,7 @@ const USER_SPECS: UserSpec[] = [
     role: "Viewer",
     region: "US",
     stage: "EMAIL VERIFICATION",
-    avatar: [84, 110, 122],
+    avatar: "email-verification.jpg",
   },
   {
     slug: "profile-setup",
@@ -367,6 +374,11 @@ type EmailSpec = {
   region: UserRegion;
   /** Days before now the email went out. Mailchimp only; Virtuous reports no send time. */
   sentDaysAgo: number;
+  /**
+   * Codes shared with a campaign's own `utmCodes` are what lets the campaign
+   * find the email. `nz-impact` has none, as some real emails won't.
+   */
+  utmCodes: string[];
 };
 
 const EMAIL_SPECS: EmailSpec[] = [
@@ -375,55 +387,86 @@ const EMAIL_SPECS: EmailSpec[] = [
     name: "March Newsletter",
     region: "Australia",
     sentDaysAgo: 50,
+    utmCodes: ["au_newsletter"],
   },
   {
     slug: "au-winter",
     name: "Winter Appeal",
     region: "Australia",
     sentDaysAgo: 28,
+    utmCodes: ["au_winter_email", "au_winter_social"],
   },
   {
     slug: "au-thanks",
     name: "Volunteer Thank You",
     region: "Australia",
     sentDaysAgo: 9,
+    utmCodes: ["au_winter_email"],
   },
   {
     slug: "nz-kia-ora",
     name: "Kia Ora Newsletter",
     region: "New Zealand",
     sentDaysAgo: 45,
+    utmCodes: ["nz_matariki"],
   },
   {
     slug: "nz-matariki",
     name: "Matariki Giving Drive",
     region: "New Zealand",
     sentDaysAgo: 21,
+    utmCodes: ["nz_matariki", "nz_matariki_fb"],
   },
   {
     slug: "nz-impact",
     name: "Impact Report Announcement",
     region: "New Zealand",
     sentDaysAgo: 3,
+    utmCodes: [],
   },
   {
     slug: "us-year-end",
     name: "Year-End Giving Appeal",
     region: "US",
     sentDaysAgo: 0,
+    utmCodes: ["yeg26_email", "yeg26_social"],
   },
-  { slug: "us-gala", name: "Gala Invitation", region: "US", sentDaysAgo: 0 },
+  {
+    slug: "us-gala",
+    name: "Gala Invitation",
+    region: "US",
+    sentDaysAgo: 0,
+    utmCodes: ["yeg26_email", "gala26"],
+  },
   {
     slug: "ca-canada-day",
     name: "Canada Day Fundraiser",
     region: "Canada",
     sentDaysAgo: 0,
+    utmCodes: ["cad_summer", "canada_day"],
   },
   {
     slug: "ca-welcome",
     name: "Monthly Donor Welcome",
     region: "Canada",
     sentDaysAgo: 0,
+    utmCodes: ["cad_summer"],
+  },
+  // Linked to no campaign, but sharing `gt27` with Giving Tuesday 2027, which
+  // has no emails yet. For trying out adding emails by UTM code.
+  {
+    slug: "us-giving-tuesday",
+    name: "Giving Tuesday Kickoff",
+    region: "US",
+    sentDaysAgo: 0,
+    utmCodes: ["gt27"],
+  },
+  {
+    slug: "ca-giving-tuesday",
+    name: "Giving Tuesday Countdown",
+    region: "Canada",
+    sentDaysAgo: 0,
+    utmCodes: ["gt27", "gt27_ca"],
   },
 ];
 
@@ -461,6 +504,7 @@ function buildEmailCampaigns(
           listIDs: [],
           name: spec.name,
           contentPath,
+          utmCodes: spec.utmCodes,
           lastFetchedAt: now.toISOString(),
           notes: "",
           snapshots: [],
@@ -480,6 +524,7 @@ function buildEmailCampaigns(
         listIDs: [mailchimpListIds[index % mailchimpListIds.length]],
         name: spec.name,
         contentPath,
+        utmCodes: spec.utmCodes,
         sentAt: daysAgo(now, spec.sentDaysAgo),
         sent,
         lastFetchedAt: snapshots.at(-1)?.fetchedAt,
@@ -495,6 +540,10 @@ type CampaignSpec = {
   slug: string;
   name: string;
   region: UserRegion;
+  color: CampaignColor;
+  // Days before the seed runs. Negative means the campaign ends in the future.
+  startDaysAgo: number;
+  endDaysAgo: number;
   notes: string;
   utmCodes: string[];
   emails: string[];
@@ -506,6 +555,9 @@ const CAMPAIGN_SPECS: CampaignSpec[] = [
     slug: "year-end-us",
     name: "Year-End Giving 2026",
     region: "US",
+    color: "Blue",
+    startDaysAgo: 60,
+    endDaysAgo: -30,
     notes: "Primary US fundraising push for the end of the year.",
     utmCodes: ["yeg26_email", "yeg26_social"],
     emails: ["us-year-end", "us-gala"],
@@ -515,6 +567,9 @@ const CAMPAIGN_SPECS: CampaignSpec[] = [
     slug: "canada-summer",
     name: "Canada Summer Drive",
     region: "Canada",
+    color: "Purple",
+    startDaysAgo: 150,
+    endDaysAgo: 120,
     notes: "Tied to the Canada Day weekend.",
     utmCodes: ["cad_summer"],
     emails: ["ca-canada-day", "ca-welcome"],
@@ -524,6 +579,9 @@ const CAMPAIGN_SPECS: CampaignSpec[] = [
     slug: "au-winter",
     name: "Australia Winter Appeal",
     region: "Australia",
+    color: "Yellow",
+    startDaysAgo: 180,
+    endDaysAgo: 150,
     notes: "",
     utmCodes: ["au_winter_email"],
     emails: ["au-winter", "au-thanks"],
@@ -533,6 +591,9 @@ const CAMPAIGN_SPECS: CampaignSpec[] = [
     slug: "au-newsletter",
     name: "Australia Newsletter Series",
     region: "Australia",
+    color: "Pink",
+    startDaysAgo: 240,
+    endDaysAgo: -120,
     notes: "Monthly newsletter, run by the regional team.",
     utmCodes: [],
     emails: ["au-march"],
@@ -542,10 +603,25 @@ const CAMPAIGN_SPECS: CampaignSpec[] = [
     slug: "nz-matariki",
     name: "Matariki Giving Drive",
     region: "New Zealand",
+    color: "Orange",
+    startDaysAgo: 170,
+    endDaysAgo: 140,
     notes: "Runs around the Matariki holiday.",
     utmCodes: ["nz_matariki", "nz_matariki_fb"],
     emails: ["nz-matariki", "nz-kia-ora", "nz-impact"],
     updatedDaysAgo: 4,
+  },
+  {
+    slug: "giving-tuesday-us",
+    name: "Giving Tuesday 2027",
+    region: "US",
+    color: "Green",
+    startDaysAgo: -20,
+    endDaysAgo: -50,
+    notes: "Planned ahead of the season; nothing has gone out yet.",
+    utmCodes: ["gt27"],
+    emails: [],
+    updatedDaysAgo: 1,
   },
 ];
 
@@ -555,6 +631,9 @@ function buildCampaigns(now: Date, emailCampaigns: SeedEmailCampaign[]) {
     record: storedCampaign.assert({
       name: spec.name,
       region: spec.region,
+      color: spec.color,
+      startDate: utcDayAgo(now, spec.startDaysAgo),
+      endDate: utcDayAgo(now, spec.endDaysAgo),
       notes: spec.notes,
       updatedAt: daysAgo(now, spec.updatedDaysAgo),
       utmCodes: spec.utmCodes,
@@ -634,6 +713,24 @@ function emailMetricOverTime(
       end: NOW_POINT,
     },
   };
+}
+
+// The same hex values the chart editor offers.
+const RED = "#dc2626" as const;
+const ORANGE = "#c75c3b" as const;
+const AMBER = "#d97706" as const;
+const GREEN = "#16a34a" as const;
+const TEAL = "#0d9488" as const;
+const BLUE = "#2563eb" as const;
+const INDIGO = "#4f46e5" as const;
+const PURPLE = "#9333ea" as const;
+const PINK = "#db2777" as const;
+
+function colored(
+  color: NonNullable<ChartDefinition["color"]>,
+  chart: ChartDefinition,
+): ChartDefinition {
+  return { ...chart, color };
 }
 
 type ViewSpec = {
@@ -729,6 +826,100 @@ const VIEW_SPECS: ViewSpec[] = [
       emailMetric("March newsletter opens", "au-march", "uniqOpens"),
     ],
     updatedDaysAgo: 14,
+  },
+  // Enough charts to fill several report pages, every chart kind and color,
+  // and titles long enough to wrap, for checking report layout.
+  {
+    slug: "report-stress-test",
+    name: "Report stress test with a long view name to check that the report header wraps",
+    author: "admin",
+    shareOption: "ANYONE_VIEW",
+    charts: [
+      colored(RED, listSize("Newsletter subscribers", "mc-newsletter")),
+      colored(
+        ORANGE,
+        listGrowth(
+          "Newsletter subscribers over the last quarter",
+          "mc-newsletter",
+          11,
+        ),
+      ),
+      colored(AMBER, listSize("Monthly donors", "mc-donors")),
+      colored(GREEN, listGrowth("Monthly donors over time", "mc-donors", 11)),
+      colored(
+        TEAL,
+        listSize(
+          "Major donors in the United States and Canada",
+          "virtuous-major-donors",
+        ),
+      ),
+      colored(
+        BLUE,
+        listGrowth("Major donors over time", "virtuous-major-donors", 11),
+      ),
+      colored(INDIGO, listSize("Volunteers", "virtuous-volunteers")),
+      colored(
+        PURPLE,
+        listGrowth("Volunteers over time", "virtuous-volunteers", 11),
+      ),
+      colored(
+        PINK,
+        emailMetric("Winter Appeal unique opens", "au-winter", "uniqOpens"),
+      ),
+      colored(
+        RED,
+        emailMetricOverTime(
+          "Winter Appeal opens over time",
+          "au-winter",
+          "uniqOpens",
+          5,
+        ),
+      ),
+      colored(
+        ORANGE,
+        emailMetric("Winter Appeal clicks", "au-winter", "uniqClicks"),
+      ),
+      colored(
+        AMBER,
+        emailMetricOverTime(
+          "Matariki Giving Drive clicks over time since the email went out to every New Zealand supporter",
+          "nz-matariki",
+          "uniqClicks",
+          4,
+        ),
+      ),
+      colored(GREEN, emailMetric("Matariki bounces", "nz-matariki", "bounced")),
+      colored(
+        TEAL,
+        emailMetric("Matariki unsubscribes", "nz-matariki", "unsubscribers"),
+      ),
+      colored(
+        BLUE,
+        emailMetric("Kia Ora Newsletter opens", "nz-kia-ora", "uniqOpens"),
+      ),
+      colored(
+        INDIGO,
+        emailMetricOverTime(
+          "Kia Ora Newsletter opens over time",
+          "nz-kia-ora",
+          "uniqOpens",
+          8,
+        ),
+      ),
+      colored(
+        PURPLE,
+        emailMetric("March Newsletter opens", "au-march", "uniqOpens"),
+      ),
+      colored(
+        PINK,
+        emailMetric(
+          "A chart with an unusually long title that should wrap across several lines in both the view and the report without being cut off",
+          "au-march",
+          "uniqClicks",
+        ),
+      ),
+    ],
+    updatedDaysAgo: 0,
   },
 ];
 

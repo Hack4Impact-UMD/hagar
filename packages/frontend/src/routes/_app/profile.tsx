@@ -45,7 +45,7 @@ function isForbidden(error: unknown): boolean {
 }
 
 export const Route = createFileRoute("/_app/profile")({
-  head: () => pageTitle("My Profile"),
+  head: () => pageTitle("My profile"),
   component: Profile,
 });
 
@@ -206,7 +206,7 @@ function Profile() {
 
   return (
     <>
-      <main className="mx-auto flex w-full max-w-344 flex-col gap-8 p-4 md:pt-12.5 md:pr-14 md:pb-8 md:pl-13.25">
+      <main className="mx-auto flex w-full max-w-344 flex-col gap-8 px-8 pt-10 pb-8 md:px-14">
         <form
           ref={formRef}
           className="contents"
@@ -228,7 +228,7 @@ function Profile() {
               data-testid="profile"
               className="text-[1.5625rem] leading-[1.2] font-semibold text-black"
             >
-              My Profile
+              My profile
             </h1>
             {/* Separate keys give each mode its own button element. Reusing one
               and flipping its type would let the click that enters edit mode
@@ -250,7 +250,7 @@ function Profile() {
                   className={PRIMARY_BUTTON}
                   disabled={isSaving}
                 >
-                  Save Changes
+                  Save changes
                 </Button>
               </div>
             ) : (
@@ -260,7 +260,7 @@ function Profile() {
                 className={PRIMARY_BUTTON}
                 onClick={startEditing}
               >
-                Edit Profile
+                Edit profile
                 <PencilSimpleIcon
                   data-icon="inline-end"
                   className="size-4.25"
@@ -318,7 +318,7 @@ function Profile() {
             </div>
           </section>
           <ProfileSection
-            title="Personal Information"
+            title="Personal information"
             className="md:mt-7"
             onEdit={editing ? undefined : startEditing}
           >
@@ -327,7 +327,7 @@ function Profile() {
               the card instead of hugging its left side. */}
             <dl className="grid grid-cols-1 gap-6 md:grid-cols-[repeat(3,minmax(0,16.4375rem))] md:justify-between md:gap-x-32.75 md:gap-y-11.25">
               <ProfileField
-                label="First Name"
+                label="First name"
                 value={profile.firstName}
                 input={{
                   name: "firstName",
@@ -337,7 +337,7 @@ function Profile() {
                 editing={editing}
               />
               <ProfileField
-                label="Last Name"
+                label="Last name"
                 value={profile.lastName}
                 input={{
                   name: "lastName",
@@ -353,13 +353,13 @@ function Profile() {
                 editing={editing}
               />
               <ProfileField
-                label="Email Address"
+                label="Email address"
                 value={profile.email}
                 locked
                 editing={editing}
               />
               <ProfileField
-                label="Phone Number"
+                label="Phone number"
                 value={profile.phoneNumber}
                 input={{
                   name: "phoneNumber",
@@ -369,7 +369,7 @@ function Profile() {
                 editing={editing}
               />
               <ProfileField
-                label="User Role"
+                label="User role"
                 value={profile.role}
                 locked
                 editing={editing}

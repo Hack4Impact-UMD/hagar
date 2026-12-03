@@ -70,12 +70,24 @@ export function canShareView(
   return v.authorUid === user.uid;
 }
 
+/**
+ * The author deletes their view, whatever their role, and a Global Admin can
+ * delete any view. Other people may be editing or reading it, so even
+ * `ANYONE_EDIT` doesn't let them remove it.
+ */
+export function canDeleteView(user: ViewUser, v: ViewAccess): boolean {
+  return user.role === "Global Admin" || v.authorUid === user.uid;
+}
+
 // Every procedure input rejects undeclared keys. ArkType passes them through
 // by default, which would let a caller send fields like `authorUid` along.
 const chartInput = chartDefinition.onUndeclaredKey("reject");
 
 export const getViewInput = type({ viewId }).onUndeclaredKey("reject");
 export type GetViewInput = typeof getViewInput.infer;
+
+export const deleteViewInput = type({ viewId }).onUndeclaredKey("reject");
+export type DeleteViewInput = typeof deleteViewInput.infer;
 
 export const copyViewInput = type({ viewId }).onUndeclaredKey("reject");
 export type CopyViewInput = typeof copyViewInput.infer;

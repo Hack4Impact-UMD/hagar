@@ -2,6 +2,9 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/inter";
+@import "@fullcalendar/react/skeleton.css";
+@import "@fullcalendar/react/themes/classic/theme.css";
+@import "@fullcalendar/react/themes/classic/palette.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -63,6 +66,9 @@
   --color-background: var(--background);
   --color-onboarding-canvas: var(--onboarding-canvas);
   --color-onboarding-icon-tile: var(--onboarding-icon-tile);
+  /* The soft bottom edge under dashboard cards. */
+  --shadow-card: 0 0.125rem 0.125rem
+    color-mix(in oklch, var(--foreground) 20%, transparent);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -94,11 +100,15 @@
   --field-border: #d9d9d9;
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
+  --chart-1: var(--primary);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
+  /* Campaign email analytics (Figma): green for opens, amber for clicks.
+     Separate from --chart-1..5 so other shadcn charts keep their colors. */
+  --chart-conversions: #12b76a;
+  --chart-visitors: #ffa800;
   --radius: 0.625rem;
   /* Figma "FINAL NAV" background. */
   --sidebar: #f9f6f1;
@@ -134,11 +144,13 @@
   --field-border: #d9d9d9;
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
+  --chart-1: var(--primary);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
+  --chart-conversions: #12b76a;
+  --chart-visitors: #ffa800;
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: var(--primary);
@@ -147,4 +159,67 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+}
+
+/* FullCalendar v7 theme overrides matching Hagar design tokens */
+:root {
+  --fc-classic-border: var(--border);
+  --fc-classic-strong-border: var(--border);
+  --fc-classic-background: var(--popover);
+  --fc-classic-foreground: var(--popover-foreground);
+  --fc-classic-muted: var(--muted);
+  --fc-classic-muted-foreground: var(--muted-foreground);
+  --fc-classic-faint: transparent;
+  --fc-classic-faint-foreground: var(--muted-foreground);
+  --fc-classic-today: transparent;
+  --fc-classic-primary: var(--primary);
+  --fc-classic-button: var(--background);
+  --fc-classic-button-strong: var(--muted);
+  --fc-classic-button-border: var(--border);
+  --fc-classic-button-strong-border: var(--border);
+  --fc-classic-button-foreground: var(--foreground);
+  --fc-classic-button-outline: var(--ring);
+}
+
+.hagar-calendar th,
+.hagar-calendar [role="columnheader"] {
+  border-inline: 0 !important;
+}
+
+.hagar-calendar [role="columnheader"] > * {
+  justify-content: flex-start;
+  padding-inline: 0.75rem;
+  padding-block: 0.55rem;
+}
+
+/* Make FullCalendar's root fill the flex wrapper cleanly */
+.hagar-calendar > div {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Strip FullCalendar's default square background/border on event wrappers */
+.hagar-calendar a[data-event-id],
+.hagar-calendar [data-event-id] {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+/* accidental orange border around the pilled campaign bars so I just got rid of it */
+.hagar-calendar .hagar-event-bar,
+.hagar-calendar .hagar-event-bar:hover {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Cap FullCalendar's portaled "+N more" popover width so long titles truncate */
+body > [role="dialog"].fc-classic-aNc,
+.fc-classic-aNc.fc-classic-1kP {
+  max-width: 18rem;
+}
+
+.fc-classic-aNc.fc-classic-1kP * {
+  min-width: 0;
 }

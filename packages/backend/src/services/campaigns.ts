@@ -16,6 +16,7 @@ import type {
   SetCampaignNotesInput,
   StoredCampaign,
   UtmCodeInput,
+  UpdateCampaignInput,
 } from "@repo/common";
 import { TRPCError } from "@trpc/server";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
@@ -59,30 +60,42 @@ export async function listCampaigns(
 }
 
 /** Creates an empty campaign with an auto-generated id. */
-export function createCampaign(
-  _db: Firestore,
+export async function createCampaign(
+  db: Firestore,
   _actor: ActiveUserProfile,
-  _input: CreateCampaignInput,
+  input: CreateCampaignInput,
 ): Promise<Campaign> {
-  throw new TRPCError({
-    code: "NOT_IMPLEMENTED",
-    message: "campaigns.create is not implemented yet.",
-  });
+  const ref = db.collection(COLLECTION).doc();
+  const stored: StoredCampaign = {
+    name: input.name,
+    region: input.region,
+    color: input.color,
+    startDate: input.startDate,
+    endDate: input.endDate,
+    notes: "",
+    utmCodes: [],
+    linkedItems: [],
+    updatedAt: nowUtc(),
+  };
+  // create fails rather than overwriting if the generated id were ever taken
+  await ref.create(stored);
+  return { campaignId: ref.id, ...stored };
 }
 
 /**
  * Deletes a campaign, or throws `NOT_FOUND`. Its linked items are left alone,
  * since the campaign only links to them.
  */
-export function deleteCampaign(
-  _db: Firestore,
+export async function deleteCampaign(
+  db: Firestore,
   _actor: ActiveUserProfile,
-  _input: GetCampaignInput,
+  input: GetCampaignInput,
 ): Promise<void> {
-  throw new TRPCError({
-    code: "NOT_IMPLEMENTED",
-    message: "campaigns.delete is not implemented yet.",
-  });
+  const ref = db.collection(COLLECTION).doc(input.campaignId);
+  // Firestore's delete succeeds on a missing document, so check first to report NOT_FOUND to the caller
+  const doc = await ref.get();
+  if (!doc.exists) throw campaignNotFound();
+  await ref.delete();
 }
 
 /** Returns one campaign, or throws `NOT_FOUND`. */
@@ -102,10 +115,10 @@ export async function getCampaign(
  * written. `edit` may read more documents through `tx`, since every write
  * happens after it returns.
  */
-function editCampaign<K extends keyof StoredCampaign>(
+function editCampaign(
   db: Firestore,
   campaignId: string,
-  field: K,
+  fields: readonly (keyof StoredCampaign)[],
   edit: (
     current: StoredCampaign,
     tx: Transaction,
@@ -122,7 +135,10 @@ function editCampaign<K extends keyof StoredCampaign>(
     if (next === current) return { campaignId, ...current };
 
     const updatedAt = nowUtc();
-    tx.update(ref, { [field]: next[field], updatedAt });
+    const changed = Object.fromEntries(
+      fields.map((field) => [field, next[field]]),
+    );
+    tx.update(ref, { ...changed, updatedAt });
     return { campaignId, ...next, updatedAt };
   });
 }
@@ -133,11 +149,58 @@ export function setCampaignNotes(
   _actor: ActiveUserProfile,
   input: SetCampaignNotesInput,
 ): Promise<Campaign> {
-  return editCampaign(db, input.campaignId, "notes", (current) =>
+  return editCampaign(db, input.campaignId, ["notes"], (current) =>
     current.notes === input.notes
       ? current
       : { ...current, notes: input.notes },
   );
+}
+
+const DETAIL_FIELDS = [
+  "name",
+  "region",
+  "color",
+  "startDate",
+  "endDate",
+  "utmCodes",
+] as const;
+
+/**
+ * Sets the details in `input` and bumps `updatedAt`, or changes nothing if
+ * they already match. Details left out of `input` keep their current values
+ * and are not written, and the links and notes are left alone. Throws
+ * `BAD_REQUEST` if the result would end before it starts, which `input` alone
+ * can't show when it holds only one of the two dates.
+ */
+export function updateCampaign(
+  db: Firestore,
+  _actor: ActiveUserProfile,
+  input: UpdateCampaignInput,
+): Promise<Campaign> {
+  const { campaignId, ...details } = input;
+  const sent = DETAIL_FIELDS.filter((field) => details[field] !== undefined);
+  return editCampaign(db, campaignId, sent, (current) => {
+    const next: StoredCampaign = {
+      ...current,
+      name: details.name ?? current.name,
+      region: details.region ?? current.region,
+      color: details.color ?? current.color,
+      startDate: details.startDate ?? current.startDate,
+      endDate: details.endDate ?? current.endDate,
+      utmCodes: details.utmCodes ?? current.utmCodes,
+    };
+    if (next.endDate < next.startDate) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "A campaign can't end before it starts.",
+      });
+    }
+    // Every detail is a string or a list of strings, so JSON compares them exactly.
+    const unchanged = DETAIL_FIELDS.every(
+      (field) => JSON.stringify(current[field]) === JSON.stringify(next[field]),
+    );
+    return unchanged ? current : next;
+  });
 }
 
 /**
@@ -157,7 +220,7 @@ export function addLinkedItem(
   return editCampaign(
     db,
     input.campaignId,
-    "linkedItems",
+    ["linkedItems"],
     async (current, tx) => {
       const next = withLinkedItem(current, input.item);
       // An existing link is a no-op even if its item has since been deleted,
@@ -182,7 +245,7 @@ export function removeLinkedItem(
   _actor: ActiveUserProfile,
   input: LinkedItemInput,
 ): Promise<Campaign> {
-  return editCampaign(db, input.campaignId, "linkedItems", (current) =>
+  return editCampaign(db, input.campaignId, ["linkedItems"], (current) =>
     withoutLinkedItem(current, input.item),
   );
 }
@@ -196,7 +259,7 @@ export function addUtmCode(
   _actor: ActiveUserProfile,
   input: UtmCodeInput,
 ): Promise<Campaign> {
-  return editCampaign(db, input.campaignId, "utmCodes", (current) =>
+  return editCampaign(db, input.campaignId, ["utmCodes"], (current) =>
     withUtmCode(current, input.utmCode),
   );
 }
@@ -207,7 +270,7 @@ export function removeUtmCode(
   _actor: ActiveUserProfile,
   input: UtmCodeInput,
 ): Promise<Campaign> {
-  return editCampaign(db, input.campaignId, "utmCodes", (current) =>
+  return editCampaign(db, input.campaignId, ["utmCodes"], (current) =>
     withoutUtmCode(current, input.utmCode),
   );
 }

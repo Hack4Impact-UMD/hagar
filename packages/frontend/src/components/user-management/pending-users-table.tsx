@@ -14,7 +14,7 @@ import {
   TableRow,
 } from "@frontend/components/ui/table.tsx";
 import { ApproveDialog } from "@frontend/components/user-management/approve-dialog.tsx";
-import { ConfirmDialog } from "@frontend/components/user-management/confirm-dialog.tsx";
+import { ConfirmDialog } from "@frontend/components/confirm-dialog.tsx";
 import {
   EmptyState,
   ErrorState,
@@ -32,14 +32,14 @@ import { trpc } from "@frontend/lib/trpc.ts";
 // Widths only take effect because the table uses `table-fixed`.
 const COLUMNS = [
   { label: "Photo", width: "w-[7%]" },
-  { label: "Full Name", width: "w-[19%]" },
+  { label: "Full name", width: "w-[19%]" },
   { label: "Email", width: "w-[22%]" },
   { label: "Role", width: "w-[18%]" },
   { label: "Region", width: "w-[21%]" },
   { label: "Actions", width: "w-[13%]" },
 ];
 
-// Below this the columns get too cramped (the actions column needs ~130px), so
+// Below this the columns get too cramped (the actions column needs ~8rem), so
 // the table scrolls sideways instead of shrinking further.
 const TABLE_MIN_WIDTH = "min-w-[64rem]";
 
@@ -65,7 +65,7 @@ export function PendingUsersTable({ me, reportError }: PendingUsersTableProps) {
   }
 
   return (
-    <div className="px-6 md:px-10">
+    <div className="px-8 md:px-14">
       {/* Side outline lives here because a collapsed-border table draws half of
           an edge border outside itself, where Table's scroll container clips it. */}
       <div className="border-x border-[#E5E5E5]">

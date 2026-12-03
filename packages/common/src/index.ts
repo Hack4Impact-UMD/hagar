@@ -5,6 +5,7 @@ export * from "@common/emails.ts";
 export * from "@common/charts.ts";
 export * from "@common/views.ts";
 export * from "@common/reports.ts";
+export * from "@common/ids.ts";
 export * from "@common/campaigns.ts";
 export * from "@common/permissions.ts";
 export * from "@common/profilePhoto.ts";

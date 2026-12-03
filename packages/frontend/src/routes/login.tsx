@@ -69,7 +69,7 @@ function Login() {
       />
       {/* oxlint-disable-next-line jsx-a11y/anchor-is-valid */}
       <a href="" className="underline flex justify-end pb-7.5 text-[#808080]">
-        Forgot Password?
+        Forgot password?
       </a>
       <SubmitButton pending={busy} data-testid="log-in">
         Login

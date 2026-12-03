@@ -1,34 +1,73 @@
+import { EmailList, StoredEmailCampaignRecord } from "@repo/common";
 import type {
   ActiveUserProfile,
   EmailCampaignSummary,
   EmailListSummary,
   ListEmailCampaignsInput,
 } from "@repo/common";
-import { TRPCError } from "@trpc/server";
 import type { Firestore } from "firebase-admin/firestore";
+
+const CAMPAIGNS_COLLECTION = "email-campaigns";
+const LISTS_COLLECTION = "email-lists";
+
+// trimming down to only the summary fields
+const parseCampaignSummary = StoredEmailCampaignRecord.pick(
+  "name",
+  "region",
+  "platform",
+  "sentAt",
+  "utmCodes",
+).onUndeclaredKey("delete");
+
+const parseListSummary = EmailList.pick("name", "platform").onUndeclaredKey(
+  "delete",
+);
 
 /**
  * Lists the emails sent within the range, inclusive, newest first. Emails with
- * no `sentAt` are left out.
+ * no `sentAt` can't be placed in a range, so they are always included, after
+ * the dated ones and sorted by name.
  */
-export function listEmailCampaigns(
-  _db: Firestore,
+export async function listEmailCampaigns(
+  db: Firestore,
   _actor: ActiveUserProfile,
-  _input: ListEmailCampaignsInput,
+  input: ListEmailCampaignsInput,
 ): Promise<EmailCampaignSummary[]> {
-  throw new TRPCError({
-    code: "NOT_IMPLEMENTED",
-    message: "emails.campaigns is not implemented yet.",
-  });
+  // A range filter in the query would drop the undated emails, so every email
+  // is read and the range is applied here.
+  const snapshot = await db.collection(CAMPAIGNS_COLLECTION).get();
+  const emails: EmailCampaignSummary[] = snapshot.docs.map((doc) => ({
+    emailCampaignId: doc.id,
+    ...parseCampaignSummary.assert(doc.data()),
+  }));
+
+  const dated = emails
+    .filter(
+      (email) =>
+        email.sentAt !== undefined &&
+        // sentAt strings sort in time order, so string comparison works.
+        email.sentAt <= input.sentTo &&
+        (input.sentFrom === undefined || email.sentAt >= input.sentFrom),
+    )
+    .toSorted((a, b) => (b.sentAt ?? "").localeCompare(a.sentAt ?? ""));
+  const undated = emails
+    .filter((email) => email.sentAt === undefined)
+    .toSorted((a, b) => a.name.localeCompare(b.name));
+  return [...dated, ...undated];
 }
 
 /** Lists every email list, sorted by name. */
-export function listEmailLists(
-  _db: Firestore,
+export async function listEmailLists(
+  db: Firestore,
   _actor: ActiveUserProfile,
 ): Promise<EmailListSummary[]> {
-  throw new TRPCError({
-    code: "NOT_IMPLEMENTED",
-    message: "emails.lists is not implemented yet.",
-  });
+  const snapshot = await db.collection(LISTS_COLLECTION).get();
+
+  // sorted here because firestore's orderBy is case-sensitive
+  return snapshot.docs
+    .map((doc) => ({
+      emailListId: doc.id,
+      ...parseListSummary.assert(doc.data()),
+    }))
+    .toSorted((a, b) => a.name.localeCompare(b.name));
 }

@@ -1,21 +1,37 @@
-import { canEditView, canShareView, chartWidth } from "@repo/common";
+import { canDeleteView, canEditView, canShareView } from "@repo/common";
 import type { View } from "@repo/common";
+import {
+  CaretDownIcon,
+  PencilSimpleIcon,
+  TrashIcon,
+} from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ReactElement, ReactNode } from "react";
+import { GenerateReportButton } from "@frontend/components/home/GenerateReportButton.tsx";
 import { NewViewDialog } from "@frontend/components/home/NewViewDialog.tsx";
+import { DeleteViewDialog } from "@frontend/components/home/DeleteViewDialog.tsx";
+import { ViewAuthor } from "@frontend/components/home/ViewAuthor.tsx";
 import { ViewPicker } from "@frontend/components/home/ViewPicker.tsx";
 import { ViewEditor } from "@frontend/components/home/ViewEditor.tsx";
-import { ViewCard } from "@frontend/components/home/ViewCard.tsx";
+import {
+  AddAnalyticCard,
+  ViewCard,
+} from "@frontend/components/home/ViewCard.tsx";
 import { Button } from "@frontend/components/ui/button.tsx";
 import { Separator } from "@frontend/components/ui/separator.tsx";
 import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@frontend/components/ui/tooltip.tsx";
 import { pageTitle } from "@frontend/lib/pageTitle.ts";
 import { errorCode, trpc } from "@frontend/lib/trpc.ts";
 
 export const Route = createFileRoute("/_app/")({
-  head: () => pageTitle("Homepage"),
+  head: () => pageTitle("Home"),
   validateSearch: (search: Record<string, unknown>): { view?: string } => ({
     view: typeof search.view === "string" ? search.view : undefined,
   }),
@@ -28,9 +44,9 @@ function Home() {
   return (
     <main
       // Capped to the screen so the header stays put and only the cards
-      // scroll. While customizing, the editor's buttons sit 24px above the
+      // scroll. While customizing, the editor's buttons sit 1.5rem above the
       // bottom.
-      className="flex min-h-0 flex-1 flex-col px-14 pt-[96px] has-data-editing:pb-6"
+      className="flex min-h-0 flex-1 flex-col px-8 pt-10 md:px-14 has-data-editing:pb-6"
     >
       <HomeContent notice={notice} onNotice={setNotice} />
     </main>
@@ -110,22 +126,26 @@ function HomeContent({
     }
   }
 
-  function page(body: ReactNode, controls?: ReactNode) {
+  function page(
+    body: ReactNode,
+    controls?: ReactNode,
+    picker?: (trigger: ReactElement) => ReactNode,
+  ) {
     return (
       <>
         {/* The editor has its own header with the name field. */}
-        {!isEditing && <PageHeader view={selected}>{controls}</PageHeader>}
-        {notice && (
-          <p role="status" className="mt-4">
-            {notice}
-          </p>
+        {!isEditing && (
+          <PageHeader view={selected} picker={picker}>
+            {controls}
+          </PageHeader>
         )}
+        {notice && <output className="mt-4 block">{notice}</output>}
         {isEditing ? (
           body
         ) : (
           // Starts right at the line, so cards scroll up to it through the
           // top padding.
-          <div className="-mx-4 min-h-[300px] flex-1 overflow-y-auto px-4 pt-10 pb-6">
+          <div className="-mx-4 min-h-75 flex-1 overflow-y-auto px-4 pt-10 pb-6">
             {body}
           </div>
         )}
@@ -171,61 +191,211 @@ function HomeContent({
       <ViewEditor
         view={editing}
         canShare={me.data !== undefined && canShareView(me.data, editing)}
+        canDelete={me.data !== undefined && canDeleteView(me.data, editing)}
         onExit={() => setEditing(null)}
         onNotice={onNotice}
       />
     ) : (
-      <ViewDetails viewId={selected.viewId} onNotice={onNotice} />
+      <ViewDetails
+        viewId={selected.viewId}
+        onNotice={onNotice}
+        onAddAnalytic={
+          canEdit ? () => void startCustomizing(selected.viewId) : undefined
+        }
+      />
     ),
     <>
+      {/* Deleting is otherwise done while customizing, which someone who can
+          delete a view but not edit it, like a Global Admin on another
+          person's view, can't do. */}
+      {!canEdit &&
+        me.data !== undefined &&
+        canDeleteView(me.data, selected) && (
+          <DeleteViewButton
+            view={selected}
+            onDeleted={() => onNotice(`Deleted ${selected.name}.`)}
+          />
+        )}
+      <GenerateReportButton key={selected.viewId} view={selected} />
+      <CustomizeButton
+        // Until the profile loads, nobody is told they lack permission.
+        allowed={canEdit}
+        permissionKnown={me.data !== undefined}
+        opening={startingEdit}
+        onClick={() => void startCustomizing(selected.viewId)}
+      />
+    </>,
+    (trigger) => (
       <ViewPicker
         views={views.data}
         selectedId={selected.viewId}
+        user={me.data}
         onSelect={(viewId) => {
           onNotice(null);
           void navigate({ search: { view: viewId } });
         }}
         onNewView={openNewView}
+      >
+        {trigger}
+      </ViewPicker>
+    ),
+  );
+}
+
+function DeleteViewButton({
+  view,
+  onDeleted,
+}: {
+  view: View;
+  onDeleted: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+
+  return (
+    <>
+      <Button
+        ref={button}
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Delete view"
+        title="Delete view"
+        onClick={() => setOpen(true)}
+        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+      >
+        <TrashIcon className="size-5" />
+      </Button>
+      <DeleteViewDialog
+        view={view}
+        open={open}
+        onOpenChange={setOpen}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          button.current?.focus();
+        }}
+        onDeleted={onDeleted}
       />
-      {canEdit && (
+    </>
+  );
+}
+
+/**
+ * Always shown, so people can see customizing exists. Without permission it is
+ * grayed out and says why on hover or focus.
+ */
+function CustomizeButton({
+  allowed,
+  permissionKnown,
+  opening,
+  onClick,
+}: {
+  allowed: boolean;
+  permissionKnown: boolean;
+  opening: boolean;
+  onClick: () => void;
+}) {
+  if (allowed) {
+    return (
+      <Button
+        disabled={opening}
+        size="toolbar"
+        onClick={onClick}
+        className="w-24"
+      >
+        <PencilSimpleIcon />
+        {opening ? "Opening…" : "Edit"}
+      </Button>
+    );
+  }
+
+  if (!permissionKnown) {
+    return (
+      <Button disabled size="toolbar" className="w-24">
+        <PencilSimpleIcon />
+        Edit
+      </Button>
+    );
+  }
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
         <Button
-          disabled={startingEdit}
-          onClick={() => void startCustomizing(selected.viewId)}
-          className="h-8 w-37 gap-1 rounded-sm px-2.5 text-sm font-medium"
+          size="toolbar"
+          aria-disabled="true"
+          // Unlike `disabled`, this keeps the button hoverable and focusable,
+          // which the tooltip needs. The look and the missing click are added by
+          // hand to match.
+          className="w-24 cursor-not-allowed opacity-50 hover:bg-primary"
         >
-          {startingEdit ? "Opening…" : "Customize View"}
+          <PencilSimpleIcon />
+          Edit
         </Button>
-      )}
-    </>,
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={6}>
+        You don&apos;t have permission to edit this view.
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
 function PageHeader({
   view,
+  picker,
   children,
 }: {
   view: View | undefined;
+  /** Wraps the given button in the view menu, so the title block opens it. */
+  picker?: (trigger: ReactElement) => ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <header className="flex flex-col gap-3">
-      <h1
-        data-testid="homepage"
-        className="text-[35px] leading-none font-semibold"
-      >
-        {view?.name ?? "Dashboards"}
-      </h1>
-      <div className="flex min-h-8 items-center justify-between gap-4">
-        {view && (
-          <p className="text-2xl leading-none font-medium text-[#808080]">
-            Showing {view.charts.length} analytics in {view.name} view
-          </p>
-        )}
-        {children && (
-          <div className="ml-auto flex items-center gap-2.5">{children}</div>
+    // Two rows: the title, then the author with the buttons beside it. They
+    // match the editor's header, so the buttons stay put when customizing
+    // starts.
+    <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3">
+      {/* Only as wide as the title or author, whichever is wider, so the
+          clickable area ends where the text does. */}
+      <div className="group relative row-span-2 grid min-w-0 grid-rows-subgrid justify-self-start">
+        {/* A name up to the length limit would otherwise wrap or run off the
+            page, so it stays on one line and the full name shows on hover. */}
+        <h1
+          data-testid="homepage"
+          className="flex min-w-0 items-center gap-2 text-[2.1875rem] leading-none font-semibold"
+        >
+          {/* The padding, cancelled by the negative margin, gives letters like
+              "g" room below the line, which `truncate` would otherwise clip. */}
+          <span className="-my-2 truncate py-2" title={view?.name}>
+            {view?.name ?? "Home"}
+          </span>
+          {picker && (
+            <CaretDownIcon
+              aria-hidden="true"
+              weight="bold"
+              className="size-6 shrink-0 transition-transform group-has-data-[state=open]:rotate-180"
+            />
+          )}
+        </h1>
+        <div className="flex min-h-8 min-w-0 items-center">
+          {view && <ViewAuthor uid={view.authorUid} />}
+        </div>
+        {/* Laid over the title and author rather than wrapping them, since a
+            button can't contain a heading. The tint is see-through so the
+            text shows under it. */}
+        {picker?.(
+          <button
+            type="button"
+            aria-label="Choose a view"
+            className="absolute -inset-x-3 -inset-y-2 rounded-lg outline-none hover:bg-foreground/5 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none data-[state=open]:bg-foreground/5"
+          />,
         )}
       </div>
-      <Separator className="mt-4" />
+      {children && (
+        <div className="col-start-2 row-start-2 flex items-center gap-2.5">
+          {children}
+        </div>
+      )}
+      <Separator className="col-span-2 mt-4" />
     </header>
   );
 }
@@ -233,9 +403,12 @@ function PageHeader({
 function ViewDetails({
   viewId,
   onNotice,
+  onAddAnalytic,
 }: {
   viewId: string;
   onNotice: (message: string) => void;
+  /** Set when the user can edit the view; an empty view then offers a tile that starts customizing. */
+  onAddAnalytic?: () => void;
 }) {
   const queryClient = useQueryClient();
   const view = useQuery(trpc.views.get.queryOptions({ viewId }));
@@ -270,18 +443,20 @@ function ViewDetails({
 
   return (
     <section>
-      {charts.length === 0 ? (
+      {charts.length === 0 && !onAddAnalytic ? (
         <p>This view has no cards yet</p>
       ) : (
-        <ul className="grid gap-[50px] md:grid-cols-3">
+        <ul className="grid gap-12.5 md:grid-cols-3">
           {charts.map((chart, i) => (
             <ViewCard
               // oxlint-disable-next-line react/no-array-index-key -- cards have no id and names can repeat; this list never reorders while viewing.
               key={i}
-              name={chart.name}
-              width={chartWidth(chart)}
+              chart={chart}
             />
           ))}
+          {charts.length === 0 && onAddAnalytic && (
+            <AddAnalyticCard onClick={onAddAnalytic} />
+          )}
         </ul>
       )}
     </section>

@@ -55,13 +55,13 @@ function UserManagement() {
 
   return (
     <main className="flex flex-1 flex-col">
-      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 px-6 pt-6 pb-6 md:px-10">
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 px-8 pt-10 pb-6 md:px-14">
         <div>
           <h1
             data-testid="user-management"
             className="text-[2.1875rem] font-bold text-black leading-[normal]"
           >
-            User Management
+            User management
           </h1>
           <p className="text-[1.5rem] text-[#808080] leading-[normal]">
             {SUBTITLES[view]}
@@ -80,14 +80,14 @@ function UserManagement() {
             {view === "users" ? (
               <>
                 <UserPlusIcon className="size-6" aria-hidden />
-                Pending Requests
+                Pending requests
                 {pending.data ? ` (${pending.data.length})` : ""}
                 <span aria-hidden>→</span>
               </>
             ) : (
               <>
                 <span aria-hidden>←</span>
-                View Users
+                View users
               </>
             )}
           </button>
@@ -116,7 +116,7 @@ function UserManagement() {
       {view === "pending" ? (
         <PendingUsersTable me={me} reportError={setError} />
       ) : (
-        <div className="flex-1 bg-[#F1DED2] px-6 py-8 md:px-10">
+        <div className="flex-1 bg-[#F1DED2] px-8 py-8 md:px-14">
           <ActiveUsersGrid
             me={me}
             region={region}
