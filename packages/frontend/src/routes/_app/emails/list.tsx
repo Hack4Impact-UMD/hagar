@@ -1,4 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
+import {
+  CalendarBlankIcon,
+  CaretDownIcon,
+  UserPlusIcon,
+} from "@phosphor-icons/react";
 import type { EmailCampaignRecord } from "@repo/common";
 import { Button } from "@frontend/components/ui/button.tsx";
 import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
@@ -9,6 +14,19 @@ export const Route = createFileRoute("/_app/emails/list")({
   head: () => pageTitle("Emails"),
   component: Emails,
 });
+
+const DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+const NUMBER_FORMATTER = new Intl.NumberFormat("en-US");
+
+function formatSentDate(utcDate: string): string {
+  return DATE_FORMATTER.format(new Date(utcDate));
+}
 
 const SEED_SAMPLE_EMAILS: EmailCampaignRecord[] = [
   {
@@ -88,6 +106,7 @@ function Emails() {
   const emails: readonly EmailCampaignRecord[] = SEED_SAMPLE_EMAILS;
   const [isLoading, setIsLoading] = useState(false);
   const [isError, setIsError] = useState(false);
+
   return (
     <main className="flex flex-1 flex-col px-6 pt-16 pb-10 md:px-10">
       <header className="mb-6">
@@ -118,14 +137,138 @@ function Emails() {
           </Button>
         </Message>
       ) : (
-        <div
-          data-testid="emails-ready"
-          className="text-sm text-muted-foreground"
-        >
-          Showing {emails.length} out of {emails.length} emails
-        </div>
+        <section className="flex flex-col gap-4">
+          <p
+            data-testid="emails-count"
+            className="text-sm text-muted-foreground"
+          >
+            Showing {emails.length} out of {emails.length} emails
+          </p>
+          <EmailsTable emails={emails} />
+        </section>
       )}
     </main>
+  );
+}
+
+function EmailsTable({ emails }: { emails: readonly EmailCampaignRecord[] }) {
+  return (
+    <div className="overflow-x-auto rounded-2xl border border-border bg-background">
+      <table className="w-full border-collapse text-left text-sm">
+        <thead>
+          <tr className="border-b border-border bg-muted/40 text-xs font-semibold text-foreground">
+            <th scope="col" className="py-3.5 pr-4 pl-6">
+              Name
+            </th>
+            <th scope="col" className="px-4 py-3.5">
+              <span className="inline-flex items-center gap-1">
+                Date Sent
+                <CaretDownIcon className="size-3.5 text-muted-foreground" />
+              </span>
+            </th>
+            <th scope="col" className="px-4 py-3.5">
+              Region
+            </th>
+            <th scope="col" className="px-4 py-3.5">
+              Recipients
+            </th>
+            <th scope="col" className="px-4 py-3.5 text-center">
+              <MetricHeader dotColor="#3B9EDB" label="Open Rate" />
+            </th>
+            <th scope="col" className="px-4 py-3.5 text-center">
+              <MetricHeader dotColor="#F59E0B" label="Click Rate" />
+            </th>
+            <th scope="col" className="px-4 py-3.5 text-center">
+              <MetricHeader dotColor="#C095E4" label="CTOR" />
+            </th>
+            <th scope="col" className="py-3.5 pr-6 pl-4">
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {emails.map((email) => (
+            <EmailRow key={email.emailCampaignId} email={email} />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function MetricHeader({
+  dotColor,
+  label,
+}: {
+  dotColor: string;
+  label: string;
+}) {
+  return (
+    <span className="inline-flex items-center justify-center gap-1.5">
+      <span
+        aria-hidden
+        className="size-2 rounded-full"
+        style={{ backgroundColor: dotColor }}
+      />
+      <span>{label}</span>
+    </span>
+  );
+}
+
+function EmailRow({ email }: { email: EmailCampaignRecord }) {
+  const hasRecipients = email.sent !== undefined;
+
+  return (
+    <tr className="h-18 transition-colors hover:bg-muted/30">
+      <td className="py-4 pr-4 pl-6 font-semibold text-foreground">
+        {email.name}
+      </td>
+      <td className="px-4 py-4">
+        {email.sentAt ? (
+          <span className="text-muted-foreground">
+            {formatSentDate(email.sentAt)}
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 font-medium text-primary">
+            <CalendarBlankIcon className="size-4" aria-hidden />
+            Add date
+          </span>
+        )}
+      </td>
+      <td className="px-4 py-4 text-muted-foreground">{email.region}</td>
+      <td className="px-4 py-4">
+        {email.sent !== undefined ? (
+          <span className="text-muted-foreground">
+            {NUMBER_FORMATTER.format(email.sent)}
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 font-medium text-primary">
+            <UserPlusIcon className="size-4" aria-hidden />
+            Add count
+          </span>
+        )}
+      </td>
+      <td className="px-4 py-4 text-center text-xs text-muted-foreground">
+        {hasRecipients ? "—" : <NeedsRecipientsText />}
+      </td>
+      <td className="px-4 py-4 text-center text-xs text-muted-foreground">
+        {hasRecipients ? "—" : <NeedsRecipientsText />}
+      </td>
+      <td className="px-4 py-4 text-center text-xs text-muted-foreground">
+        {hasRecipients ? "—" : <NeedsRecipientsText />}
+      </td>
+      <td className="py-4 pr-6 pl-4" />
+    </tr>
+  );
+}
+
+function NeedsRecipientsText() {
+  return (
+    <span className="inline-block leading-tight text-muted-foreground">
+      Needs
+      <br />
+      Recipients
+    </span>
   );
 }
 
