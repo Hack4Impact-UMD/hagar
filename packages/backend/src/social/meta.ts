@@ -32,6 +32,17 @@ type APIAccount = {
   token: string;
 };
 
+type APIPost = {
+    id: string; 
+    caption: string; 
+    permalink: string; 
+    postedAt: string; 
+    liked: number; 
+    comments: number;
+    shares: number;
+    links:string[];
+};
+
 const GRAPH = "https://graph.facebook.com/v27.0";
 const millisecInDay = 86_400_000;
 
