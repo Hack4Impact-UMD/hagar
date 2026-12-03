@@ -75,6 +75,11 @@ export const listEmailCampaignsInput = type({
 }).onUndeclaredKey("reject");
 export type ListEmailCampaignsInput = typeof listEmailCampaignsInput.infer;
 
+export const getEmailCampaignInput = type({
+  emailCampaignId: "string >= 1",
+}).onUndeclaredKey("reject");
+export type GetEmailCampaignInput = typeof getEmailCampaignInput.infer;
+
 /**
  * What `emails.campaigns` returns for each email. `sentAt` is missing for
  * emails whose platform doesn't report a send time.

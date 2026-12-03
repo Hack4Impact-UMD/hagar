@@ -41,6 +41,16 @@ service firebase.storage {
         && request.resource.size <= 10 * 1024 * 1024;
     }
 
+    // The HTML of each synced email, at its record's `contentPath`. Any
+    // approved user may read it, matching who can call `emails.get`. Only the
+    // platform syncs write here, using the Admin SDK.
+    match /email-content/{path=**} {
+      allow read: if request.auth != null
+        && firestore.get(
+          /databases/(default)/documents/users/$(request.auth.uid)
+        ).data.stage == 'ACTIVE';
+    }
+
     // Report PDFs live in their view's folder. Visibility follows the view.
     // Only the backend, using the Admin SDK, writes or deletes them, because it
     // is the one that prints them.

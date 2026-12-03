@@ -21,6 +21,7 @@ import type {
   UserRole,
   CampaignColor,
 } from "@repo/common";
+import { emailHtml } from "@backend/seed/emailHtml.ts";
 
 /**
  * Seeded Auth users and the documents they own start with this, which is how
@@ -473,10 +474,6 @@ const EMAIL_SPECS: EmailSpec[] = [
 /** Every platform's email HTML lives under this folder in Cloud Storage. */
 export const EMAIL_CONTENT_FOLDER = "email-content/";
 
-function emailHtml(name: string): string {
-  return `<!doctype html><html><body><h1>${name}</h1><p>Seeded demo email.</p></body></html>`;
-}
-
 function buildEmailCampaigns(
   now: Date,
   random: () => number,
@@ -509,7 +506,7 @@ function buildEmailCampaigns(
           notes: "",
           snapshots: [],
         }),
-        html: emailHtml(spec.name),
+        html: emailHtml(spec),
       };
     }
 
@@ -531,7 +528,7 @@ function buildEmailCampaigns(
         notes: "",
         snapshots,
       }),
-      html: emailHtml(spec.name),
+      html: emailHtml(spec),
     };
   });
 }
