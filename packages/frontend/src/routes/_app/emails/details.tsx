@@ -1,5 +1,5 @@
-import { emailCampaignStats } from "@repo/common";
-import { CaretLeftIcon } from "@phosphor-icons/react";
+import { emailCampaignStats, firestoreDocId, isActive } from "@repo/common";
+import { CaretLeftIcon, PencilSimpleIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import {
   createFileRoute,
@@ -22,8 +22,12 @@ export const Route = createFileRoute("/_app/emails/details")({
   // Until the email loads, and if it can't. The page then titles itself with
   // the email's name.
   head: () => pageTitle("Email"),
+  // An id Firestore would reject is dropped here, so it shows Not Found
+  // instead of reaching the backend as a failed request.
   validateSearch: (search: Record<string, unknown>): { id?: string } =>
-    typeof search.id === "string" && search.id !== "" ? { id: search.id } : {},
+    typeof search.id === "string" && firestoreDocId.allows(search.id)
+      ? { id: search.id }
+      : {},
   component: EmailDetailsPage,
 });
 
@@ -37,6 +41,11 @@ function EmailDetailsPage() {
 function EmailDetails({ emailCampaignId }: { emailCampaignId: string }) {
   const email = useQuery(trpc.emails.get.queryOptions({ emailCampaignId }));
   useDataPageTitle(email.data?.name);
+  // Already cached by the root route's guard, so this resolves immediately.
+  const { data: me } = useQuery({
+    ...trpc.me.queryOptions(),
+    staleTime: "static",
+  });
 
   if (email.isPending) return <EmailDetailsSkeleton />;
   if (email.isError) {
@@ -57,6 +66,8 @@ function EmailDetails({ emailCampaignId }: { emailCampaignId: string }) {
   }
 
   const stats = emailCampaignStats(email.data);
+  // Viewers can't edit, so they aren't offered the control.
+  const canEdit = me !== undefined && isActive(me) && me.role !== "Viewer";
 
   return (
     // Side by side, the page fits the window rather than scrolling: the
@@ -66,7 +77,7 @@ function EmailDetails({ emailCampaignId }: { emailCampaignId: string }) {
       <header>
         {/* The chevron sits in the page's left padding, so the title lines up
             with the other pages' titles. */}
-        <div className="relative">
+        <div className="relative flex items-start gap-2">
           <BackButton />
           <h1
             data-testid="email-name"
@@ -74,9 +85,27 @@ function EmailDetails({ emailCampaignId }: { emailCampaignId: string }) {
           >
             {email.data.name}
           </h1>
+          {canEdit ? (
+            // Not wired to anything yet: the email editor dialog is still to
+            // be built.
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Edit email"
+              data-testid="edit-email-button"
+              className="text-muted-foreground hover:text-foreground shrink-0"
+            >
+              <PencilSimpleIcon aria-hidden className="size-6" />
+            </Button>
+          ) : null}
         </div>
-        <p className="text-muted-foreground mt-2.5 text-2xl leading-none">
-          Track email engagement and explore performance metrics.
+        <p
+          data-testid="email-region-platform"
+          className="text-muted-foreground mt-2.5 text-2xl leading-none"
+        >
+          {/* Platform ids use underscores, as in `Campaign_Monitor`. */}
+          {email.data.region} · {email.data.platform.replaceAll("_", " ")}
         </p>
       </header>
 
@@ -107,7 +136,7 @@ function BackButton() {
   const router = useRouter();
   const canGoBack = useCanGoBack();
   const className =
-    "text-muted-foreground hover:text-foreground absolute top-1.5 -left-7.75 rounded-md";
+    "text-muted-foreground hover:text-foreground absolute top-2.25 -left-7.75 rounded-md";
   const icon = <CaretLeftIcon aria-hidden className="size-6" />;
 
   if (canGoBack) {

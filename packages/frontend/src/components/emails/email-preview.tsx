@@ -48,10 +48,15 @@ export function EmailPreview({
       ) : (
         <iframe
           title={`Preview of ${name}`}
-          srcDoc={content.data}
-          // An empty sandbox runs no scripts and gives the email an opaque
-          // origin, so its HTML can't touch this page or the user's session.
-          sandbox=""
+          // Links open in a new tab, so clicking one doesn't replace the
+          // preview with a site that may refuse to be framed. A leading
+          // `<base>` is parsed into the document's head.
+          srcDoc={`<base target="_blank">${content.data}`}
+          // Scripts stay blocked and the email gets an opaque origin, so its
+          // HTML can't touch this page or the user's session. Popups are
+          // allowed only so links can open, and escape the sandbox so the
+          // linked site loads normally.
+          sandbox="allow-popups allow-popups-to-escape-sandbox"
           className="min-h-0 w-full flex-1 rounded-lg border"
         />
       )}
