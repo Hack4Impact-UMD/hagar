@@ -14,7 +14,7 @@ import {
 } from "@phosphor-icons/react";
 import type {
   EmailCampaignRecord,
-  EmailEngagementMetrics,
+  EmailCampaignStats,
   UserRegion,
 } from "@repo/common";
 import {
@@ -50,10 +50,12 @@ import { queryClient, trpc } from "@frontend/lib/trpc.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  emailEngagementMetrics,
+  emailCampaignStats,
+  isActive,
   reportsSends,
   userRegions,
 } from "@repo/common";
+import { formatCount, formatRate } from "@frontend/lib/emailFormat.ts";
 
 export const Route = createFileRoute("/_app/emails/list")({
   head: () => pageTitle("Emails"),
@@ -71,15 +73,6 @@ const NUMBER_FORMATTER = new Intl.NumberFormat("en-US");
 
 function formatSentDate(utcDate: string): string {
   return DATE_FORMATTER.format(new Date(utcDate));
-}
-
-const PERCENT_FORMATTER = new Intl.NumberFormat("en-US", {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
-
-function formatRate(value: number): string {
-  return `${PERCENT_FORMATTER.format(value)}%`;
 }
 
 const ALL_FILTER = "all";
@@ -114,6 +107,13 @@ function filterEmails(
 ): EmailCampaignRecord[] {
   const normalizedQuery = search.trim().toLowerCase();
   const thirtyDaysAgoMs = now.getTime() - 30 * 24 * 60 * 60 * 1000;
+  // Picked dates can be in the future, which aren't "in the last 30 days".
+  // Compared by calendar day, since picked dates are stored as noon UTC.
+  const startOfTomorrow = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + 1,
+  ).getTime();
 
   return emails.filter((email) => {
     if (
@@ -135,7 +135,10 @@ function filterEmails(
     }
     if (dateFilter === "last_30_days") {
       if (email.sentAt === undefined) return false;
-      return new Date(email.sentAt).getTime() >= thirtyDaysAgoMs;
+      return (
+        new Date(email.sentAt).getTime() >= thirtyDaysAgoMs &&
+        utcStringToCalendarDate(email.sentAt).getTime() < startOfTomorrow
+      );
     }
 
     return true;
@@ -630,9 +633,15 @@ function EmailRow({
   onDeleteEmail: (emailCampaignId: string) => void;
 }) {
   const navigate = useNavigate();
-  const metrics = emailEngagementMetrics(email);
+  const stats = emailCampaignStats(email);
+  // Already cached by the root route's guard, so this resolves immediately.
+  const { data: me } = useQuery({
+    ...trpc.me.queryOptions(),
+    staleTime: "static",
+  });
+  const canEdit = me !== undefined && isActive(me) && me.role !== "Viewer";
   // The platform's sync owns these when it reports them.
-  const sendsLocked = reportsSends(email.platform);
+  const sendsLocked = !canEdit || reportsSends(email.platform);
   const [editing, setEditing] = useState(false);
   const actionsRef = useRef<HTMLButtonElement>(null);
 
@@ -702,71 +711,78 @@ function EmailRow({
       )}
       <MetricCell
         hasRecipients={email.sent !== undefined}
-        rate={metrics?.openRate}
-        count={metrics?.uniqOpens}
+        rate={stats?.openRate ?? null}
+        count={stats?.uniqOpens ?? null}
       />
       <MetricCell
         hasRecipients={email.sent !== undefined}
-        rate={metrics?.clickRate}
-        count={metrics?.uniqClicks}
+        rate={stats?.clickRate ?? null}
+        count={stats?.uniqClicks ?? null}
       />
       <MetricCell
         hasRecipients={email.sent !== undefined}
-        rate={metrics?.ctor}
-        count={metrics?.uniqClicks}
+        rate={stats?.clickToOpenRate ?? null}
+        count={stats?.uniqClicks ?? null}
       />
       <TableCell className={CELL_PADDING} {...stopRowClick}>
         <div className="flex items-center justify-end gap-3">
-          <EngagementBar metrics={metrics} />
-          {/* Not modal, as in the campaign list's row menu. */}
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <button
-                ref={actionsRef}
-                type="button"
-                aria-label={`Actions for ${email.name}`}
-                data-testid={`email-actions-${email.emailCampaignId}`}
-                className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-[#1F1F1F] outline-none hover:bg-[#F1EDE8] focus-visible:ring-2 focus-visible:ring-ring/50"
-              >
-                <DotsThreeVerticalIcon weight="bold" className="size-5" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="min-w-36 rounded-md border-[#D9D4CE] bg-white p-1"
-            >
-              <DropdownMenuItem
-                data-testid={`email-edit-${email.emailCampaignId}`}
-                onSelect={() => setEditing(true)}
-                className="cursor-pointer text-sm text-[#1F1F1F] focus:bg-[#F1DED2]"
-              >
-                Edit
-                <NotePencilIcon
-                  aria-hidden="true"
-                  className="ml-auto size-4 text-[#1C1917]"
-                />
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                data-testid={`email-delete-${email.emailCampaignId}`}
-                onSelect={() => onDeleteEmail(email.emailCampaignId)}
-                className="cursor-pointer text-sm text-[#1F1F1F] focus:bg-[#F1DED2]"
-              >
-                Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <EditEmailDialog
-            email={email}
-            open={editing}
-            onOpenChange={setEditing}
-            onSave={(edits) => onUpdateEmail(email.emailCampaignId, edits)}
-            // Opened from a menu item, so Radix has nowhere to send focus back
-            // to on close.
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              actionsRef.current?.focus();
-            }}
-          />
+          <EngagementBar stats={stats?.recipients === null ? null : stats} />
+          {canEdit ? (
+            <>
+              {/* Not modal, as in the campaign list's row menu. */}
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    ref={actionsRef}
+                    type="button"
+                    aria-label={`Actions for ${email.name}`}
+                    data-testid={`email-actions-${email.emailCampaignId}`}
+                    className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-[#1F1F1F] outline-none hover:bg-[#F1EDE8] focus-visible:ring-2 focus-visible:ring-ring/50"
+                  >
+                    <DotsThreeVerticalIcon weight="bold" className="size-5" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="end"
+                  className="min-w-36 rounded-md border-[#D9D4CE] bg-white p-1"
+                >
+                  <DropdownMenuItem
+                    data-testid={`email-edit-${email.emailCampaignId}`}
+                    onSelect={() => setEditing(true)}
+                    className="cursor-pointer text-sm text-[#1F1F1F] focus:bg-[#F1DED2]"
+                  >
+                    Edit
+                    <NotePencilIcon
+                      aria-hidden="true"
+                      className="ml-auto size-4 text-[#1C1917]"
+                    />
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    data-testid={`email-delete-${email.emailCampaignId}`}
+                    onSelect={() => onDeleteEmail(email.emailCampaignId)}
+                    className="cursor-pointer text-sm text-[#1F1F1F] focus:bg-[#F1DED2]"
+                  >
+                    Delete
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <EditEmailDialog
+                email={email}
+                open={editing}
+                onOpenChange={setEditing}
+                onSave={(edits) => onUpdateEmail(email.emailCampaignId, edits)}
+                // Opened from a menu item, so Radix has nowhere to send focus back
+                // to on close.
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault();
+                  actionsRef.current?.focus();
+                }}
+              />
+            </>
+          ) : (
+            // Keeps the bars lined up with rows that have the menu.
+            <span aria-hidden className="size-8 shrink-0" />
+          )}
         </div>
       </TableCell>
     </TableRow>
@@ -779,18 +795,18 @@ function MetricCell({
   count,
 }: {
   hasRecipients: boolean;
-  rate: number | undefined;
-  count: number | undefined;
+  rate: number | null;
+  count: number | null;
 }) {
   return (
     <TableCell className={`${CELL_PADDING} leading-tight text-[#6B6B6B]`}>
       {hasRecipients ? (
-        rate === undefined || count === undefined ? (
+        rate === null || count === null ? (
           "—"
         ) : (
           <>
             <span className="block text-[#1F1F1F]">{formatRate(rate)}</span>
-            <span className="block">({NUMBER_FORMATTER.format(count)})</span>
+            <span className="block">({formatCount(count)})</span>
           </>
         )
       ) : (
@@ -807,31 +823,28 @@ function MetricCell({
 const ENGAGEMENT_SEGMENTS = [
   { key: "openRate", color: "var(--chart-open-rate)" },
   { key: "clickRate", color: "var(--chart-click-rate)" },
-  { key: "ctor", color: "var(--chart-ctor)" },
+  { key: "clickToOpenRate", color: "var(--chart-ctor)" },
 ] as const;
 
-function EngagementBar({
-  metrics,
-}: {
-  metrics: EmailEngagementMetrics | undefined;
-}) {
+function EngagementBar({ stats }: { stats: EmailCampaignStats | null }) {
   return (
     <div
       aria-label={
-        metrics &&
-        `Open ${formatRate(metrics.openRate)}, Click ${formatRate(metrics.clickRate)}, CTOR ${formatRate(metrics.ctor)}`
+        stats
+          ? `Open ${formatRate(stats.openRate)}, Click ${formatRate(stats.clickRate)}, CTOR ${formatRate(stats.clickToOpenRate)}`
+          : undefined
       }
-      aria-hidden={metrics ? undefined : true}
+      aria-hidden={stats ? undefined : true}
       className="flex h-2 w-16 shrink-0 overflow-hidden rounded-xs bg-[#EEEAE5]"
     >
       {/* The three rates aren't parts of one whole, so each gets a third of
           the bar. A full third is 100%, and the bar can never overflow. */}
-      {metrics
+      {stats
         ? ENGAGEMENT_SEGMENTS.map(({ key, color }) => (
             <span
               key={key}
               style={{
-                width: `${Math.min(100, Math.max(0, metrics[key])) / 3}%`,
+                width: `${(Math.min(1, Math.max(0, stats[key] ?? 0)) * 100) / 3}%`,
                 backgroundColor: color,
               }}
             />

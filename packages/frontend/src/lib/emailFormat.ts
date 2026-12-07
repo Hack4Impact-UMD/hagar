@@ -17,9 +17,13 @@ export function formatRate(rate: number | null): string {
       });
 }
 
-/** A send time as a date in the viewer's time zone, like `October 2, 2026`. */
+/**
+ * A send time as its UTC calendar day, like `October 2, 2026`. Picked dates
+ * are stored as noon UTC, so this keeps them on the day that was picked.
+ */
 export function formatSentDate(sentAt: string): string {
   return new Date(sentAt).toLocaleDateString("en-US", {
+    timeZone: "UTC",
     month: "long",
     day: "numeric",
     year: "numeric",
