@@ -96,3 +96,18 @@ export async function listEmailLists(
     }))
     .toSorted((a, b) => a.name.localeCompare(b.name));
 }
+
+/**
+ * Lists every email with all its fields, for the emails page. Unsorted, since
+ * the page sorts by whichever column is picked.
+ */
+export async function listAllEmailCampaigns(
+  db: Firestore,
+  _actor: ActiveUserProfile,
+): Promise<EmailCampaignRecord[]> {
+  const snapshot = await db.collection(CAMPAIGNS_COLLECTION).get();
+  return snapshot.docs.map((doc) => ({
+    emailCampaignId: doc.id,
+    ...parseCampaignRecord.assert(doc.data()),
+  }));
+}

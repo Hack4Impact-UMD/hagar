@@ -306,6 +306,54 @@ export function DateRangeFilter<S extends DateSearch>({
   );
 }
 
+/**
+ * A dropdown that picks one option, styled like the Date filter's presets.
+ * `options[0]` is the unfiltered choice, so the button only looks active once
+ * something else is picked.
+ */
+export function SingleSelectFilter<T extends string>({
+  label,
+  panelLabel,
+  options,
+  optionLabels,
+  selected,
+  onChange,
+  testId,
+}: {
+  label: string;
+  panelLabel: string;
+  options: readonly T[];
+  optionLabels: Record<T, string>;
+  selected: T;
+  onChange: (option: T) => void;
+  testId: string;
+}) {
+  return (
+    <DropdownMenu>
+      <FilterTrigger
+        label={label}
+        active={selected !== options[0]}
+        testId={testId}
+      />
+      <DropdownMenuContent align="start" className={`${PANEL} pb-2`}>
+        <DropdownMenuLabel className={PANEL_LABEL}>
+          {panelLabel}
+        </DropdownMenuLabel>
+        {options.map((option) => (
+          <DropdownMenuItem
+            key={option}
+            data-selected={option === selected || undefined}
+            onSelect={() => onChange(option)}
+            className={DATE_ITEM}
+          >
+            {optionLabels[option]}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function MultiSelectFilter<T extends string>({
   label,
   options,

@@ -24,6 +24,8 @@ export type ListColumn = {
   bar: string;
   /** Set on the column the table sorts by. It is the test id of its sort button. */
   sortTestId?: string;
+  /** A CSS color for a dot before the label, matching the column's chart color. */
+  dot?: string;
 };
 
 export type SortProps = {
@@ -68,7 +70,7 @@ export function ListTableFrame({
       <Table className="table-fixed">
         <TableHeader className="sticky top-0 z-20 bg-[#F9F7F4] [&_tr]:border-0">
           <TableRow className="bg-[#F9F7F4] hover:bg-[#F9F7F4]">
-            {columns.map(({ label, width, sortTestId }) => (
+            {columns.map(({ label, width, sortTestId, dot }) => (
               <TableHead
                 key={label}
                 aria-sort={sortTestId ? dateSort : undefined}
@@ -89,6 +91,15 @@ export function ListTableFrame({
                       <CaretDownIcon className="size-3" />
                     )}
                   </button>
+                ) : dot ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      aria-hidden="true"
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: dot }}
+                    />
+                    {label}
+                  </span>
                 ) : (
                   label
                 )}

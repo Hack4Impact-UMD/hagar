@@ -69,6 +69,15 @@ export type EmailCampaignMetric = typeof EmailCampaignMetric.infer;
 export type StoredEmailCampaignRecord = typeof StoredEmailCampaignRecord.infer;
 export type EmailCampaignRecord = typeof EmailCampaignRecord.infer;
 
+/**
+ * Whether the platform's API reports when an email went out and how many
+ * people it went to. Those syncs overwrite `sentAt` and `sent`, so people only
+ * fill them in by hand for the other platforms.
+ */
+export function reportsSends(platform: EmailPlatform): boolean {
+  return platform !== "Virtuous";
+}
+
 // Procedure inputs reject undeclared keys, as in `campaigns.ts`.
 export const listEmailCampaignsInput = type({
   "sentFrom?": utcDateString,

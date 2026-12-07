@@ -7,14 +7,10 @@ import {
 } from "@frontend/components/ui/popover.tsx";
 import {
   CalendarBlankIcon,
-  CaretDownIcon,
   DotsThreeVerticalIcon,
-  MagnifyingGlassIcon,
-  EyeIcon,
+  NotePencilIcon,
   PencilSimpleIcon,
-  TrashIcon,
   UserPlusIcon,
-  CaretUpIcon,
 } from "@phosphor-icons/react";
 import type {
   EmailCampaignRecord,
@@ -30,16 +26,34 @@ import {
 import { Button } from "@frontend/components/ui/button.tsx";
 import { Input } from "@frontend/components/ui/input.tsx";
 import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from "@frontend/components/ui/select.tsx";
-import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
+  CELL_PADDING,
+  ListTableFrame,
+  ListTableMessage,
+  ListTableSkeleton,
+} from "@frontend/components/list/list-table.tsx";
+import type { ListColumn } from "@frontend/components/list/list-table.tsx";
+import {
+  MultiSelectFilter,
+  SearchBox,
+  SingleSelectFilter,
+} from "@frontend/components/list/list-filters.tsx";
+import { TableCell, TableRow } from "@frontend/components/ui/table.tsx";
+import { EditEmailDialog } from "@frontend/components/emails/edit-email-dialog.tsx";
+import {
+  calendarDateToUtcString,
+  utcStringToCalendarDate,
+} from "@frontend/lib/emailDates.ts";
+import type { EmailEdits } from "@frontend/components/emails/edit-email-dialog.tsx";
+import type { SortDirection } from "@frontend/lib/listFilters.ts";
 import { pageTitle } from "@frontend/lib/pageTitle.ts";
-import { useState, useMemo } from "react";
-import { emailEngagementMetrics, userRegions } from "@repo/common";
+import { queryClient, trpc } from "@frontend/lib/trpc.ts";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  emailEngagementMetrics,
+  reportsSends,
+  userRegions,
+} from "@repo/common";
 
 export const Route = createFileRoute("/_app/emails/list")({
   head: () => pageTitle("Emails"),
@@ -76,8 +90,16 @@ type DateFilterOption =
   | "unscheduled"
   | "last_30_days";
 
+// The unfiltered choice comes first, as `SingleSelectFilter` expects.
+const DATE_FILTER_OPTIONS: readonly DateFilterOption[] = [
+  ALL_FILTER,
+  "scheduled",
+  "unscheduled",
+  "last_30_days",
+];
+
 const DATE_FILTER_LABELS: Record<DateFilterOption, string> = {
-  all: "Date",
+  all: "All dates",
   scheduled: "Has date",
   unscheduled: "Needs date",
   last_30_days: "Last 30 days",
@@ -87,7 +109,7 @@ function filterEmails(
   emails: readonly EmailCampaignRecord[],
   search: string,
   dateFilter: DateFilterOption,
-  regionFilter: UserRegion | typeof ALL_FILTER,
+  regionFilter: readonly UserRegion[],
   now = new Date(),
 ): EmailCampaignRecord[] {
   const normalizedQuery = search.trim().toLowerCase();
@@ -101,7 +123,7 @@ function filterEmails(
       return false;
     }
 
-    if (regionFilter !== ALL_FILTER && email.region !== regionFilter) {
+    if (regionFilter.length > 0 && !regionFilter.includes(email.region)) {
       return false;
     }
 
@@ -120,8 +142,6 @@ function filterEmails(
   });
 }
 
-type SortDirection = "asc" | "desc";
-
 function sortEmailsByDate(
   emails: readonly EmailCampaignRecord[],
   direction: SortDirection,
@@ -136,109 +156,20 @@ function sortEmailsByDate(
   });
 }
 
-const SEED_SAMPLE_EMAILS: EmailCampaignRecord[] = [
-  {
-    emailCampaignId: "email-1",
-    platform: "MailChimp",
-    region: "US",
-    platformCampaignID: "mc-001",
-    listIDs: ["list-1"],
-    name: "Email 1",
-    contentPath: "emails/email-1.html",
-    utmCodes: [],
-    lastFetchedAt: "2026-11-30T00:00:00Z",
-    notes: "",
-    snapshots: [],
-  },
-  {
-    emailCampaignId: "email-2",
-    platform: "MailChimp",
-    region: "Canada",
-    platformCampaignID: "mc-002",
-    listIDs: ["list-2"],
-    name: "Email 2",
-    contentPath: "emails/email-2.html",
-    utmCodes: ["year-end-ca-2026"],
-    sentAt: "2026-12-02T12:00:00Z",
-    sent: 142881,
-    lastFetchedAt: "2026-11-30T00:00:00Z",
-    notes: "",
-    snapshots: [
-      {
-        fetchedAt: "2026-11-30T00:00:00Z",
-        bounced: 120,
-        uniqOpens: 27014,
-        uniqClicks: 11427,
-        unsubscribers: 45,
-        complaints: 2,
-      },
-    ],
-  },
-  {
-    emailCampaignId: "email-3",
-    platform: "Campaign_Monitor",
-    region: "Australia",
-    platformCampaignID: "cm-003",
-    listIDs: ["list-3"],
-    name: "Email 3",
-    contentPath: "emails/email-3.html",
-    utmCodes: ["summer-au-2026"],
-    sentAt: "2026-12-02T12:00:00Z",
-    sent: 156432,
-    lastFetchedAt: "2026-11-30T00:00:00Z",
-    notes: "",
-    snapshots: [
-      {
-        fetchedAt: "2026-11-30T00:00:00Z",
-        bounced: 90,
-        uniqOpens: 80053,
-        uniqClicks: 33772,
-        unsubscribers: 31,
-        complaints: 1,
-      },
-    ],
-  },
-  {
-    emailCampaignId: "email-4",
-    platform: "Klaviyo",
-    region: "New Zealand",
-    platformCampaignID: "kl-004",
-    listIDs: ["list-4"],
-    name: "Email 4",
-    contentPath: "emails/email-4.html",
-    utmCodes: [],
-    sentAt: "2026-10-31T12:00:00Z",
-    lastFetchedAt: "2026-11-30T00:00:00Z",
-    notes: "",
-    snapshots: [],
-  },
-];
-
-function utcStringToCalendarDate(utcDate: string): Date {
-  const parsed = new Date(utcDate);
-  return new Date(
-    parsed.getUTCFullYear(),
-    parsed.getUTCMonth(),
-    parsed.getUTCDate(),
-  );
-}
-
-function calendarDateToUtcString(date: Date): string {
-  return new Date(
-    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12, 0, 0),
-  ).toISOString();
-}
-
 function Emails() {
-  const [emails, setEmails] =
-    useState<EmailCampaignRecord[]>(SEED_SAMPLE_EMAILS);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isError, setIsError] = useState(false);
+  const emailsQuery = useQuery(trpc.emails.list.queryOptions());
+  const emails = useMemo(() => emailsQuery.data ?? [], [emailsQuery.data]);
+  // Edits only change the loaded list for now: there is no procedure to save
+  // them yet, so the next refetch brings back what's stored.
+  const setEmails = (
+    update: (prev: EmailCampaignRecord[]) => EmailCampaignRecord[],
+  ) =>
+    queryClient.setQueryData(trpc.emails.list.queryKey(), (prev) =>
+      prev ? update(prev) : prev,
+    );
   const [search, setSearch] = useState("");
   const [dateFilter, setDateFilter] = useState<DateFilterOption>(ALL_FILTER);
-  const [regionFilter, setRegionFilter] = useState<
-    UserRegion | typeof ALL_FILTER
-  >(ALL_FILTER);
+  const [regionFilter, setRegionFilter] = useState<readonly UserRegion[]>([]);
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
 
   const visibleEmails = useMemo(() => {
@@ -249,12 +180,12 @@ function Emails() {
   const hasActiveFilters =
     search.trim().length > 0 ||
     dateFilter !== ALL_FILTER ||
-    regionFilter !== ALL_FILTER;
+    regionFilter.length > 0;
 
   const resetFilters = () => {
     setSearch("");
     setDateFilter(ALL_FILTER);
-    setRegionFilter(ALL_FILTER);
+    setRegionFilter([]);
   };
 
   const toggleDateSort = () => {
@@ -286,6 +217,16 @@ function Emails() {
     null,
   );
 
+  const updateEmail = (emailCampaignId: string, edits: EmailEdits) => {
+    setEmails((prev) =>
+      prev.map((email) =>
+        email.emailCampaignId === emailCampaignId
+          ? { ...email, ...edits }
+          : email,
+      ),
+    );
+  };
+
   const deleteEmail = (emailCampaignId: string) => {
     setEmails((prev) =>
       prev.filter((email) => email.emailCampaignId !== emailCampaignId),
@@ -293,125 +234,104 @@ function Emails() {
   };
 
   return (
-    <main className="flex flex-1 flex-col px-6 pt-16 pb-10 md:px-10">
-      <header className="mb-6">
-        <h1
-          data-testid="emails-heading"
-          className="text-[2.1875rem] leading-[normal] font-bold text-foreground"
-        >
-          Emails
-        </h1>
-      </header>
+    <main className="flex h-svh flex-col gap-6 px-8 pt-10 pb-6 md:px-14">
+      <h1
+        data-testid="emails-heading"
+        className="shrink-0 text-[2.1875rem] leading-[normal] font-bold text-black"
+      >
+        Emails
+      </h1>
 
-      {isError ? (
+      {emailsQuery.isError ? (
         <Message>
           <p role="alert" className="text-destructive">
             Emails could not be loaded.
           </p>
-          <Button variant="outline" onClick={() => setIsError(false)}>
-            Try again!
+          <Button variant="outline" onClick={() => void emailsQuery.refetch()}>
+            Try again
           </Button>
         </Message>
-      ) : isLoading ? (
-        <EmailsSkeletonTable />
+      ) : emailsQuery.isPending ? (
+        <ListTableSkeleton
+          columns={COLUMNS}
+          actionsWidth={ACTIONS_WIDTH}
+          testId="emails-loading"
+          sort={sortDirection}
+        />
       ) : emails.length === 0 ? (
         <Message>
-          <p>No emails yet.</p>
-          <Button variant="outline" onClick={() => setIsLoading(true)}>
-            Reload
-          </Button>
+          <p>
+            No emails yet. They show up here once they sync from their platform.
+          </p>
         </Message>
       ) : (
-        <section className="flex flex-col gap-5">
-          <div
-            aria-label="Email filters"
-            className="flex flex-wrap items-center gap-2.5"
-          >
-            <div className="relative w-64">
-              <MagnifyingGlassIcon
-                aria-hidden
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                type="search"
-                aria-label="Search emails"
-                placeholder="Search"
+        <section className="flex min-h-0 flex-1 flex-col gap-6">
+          <div className="flex shrink-0 flex-col gap-12.5">
+            <div
+              aria-label="Email filters"
+              className="flex flex-wrap items-center gap-2"
+            >
+              <SearchBox
+                label="Search emails by name"
+                testId="emails-search"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="h-9 rounded-lg bg-background pl-9"
+                // Filters live in this page's state rather than the URL, so the
+                // box's value never trails what was typed.
+                latestValue={() => search}
+                onChange={setSearch}
               />
+              <SingleSelectFilter
+                label="Date"
+                panelLabel="Date sent"
+                options={DATE_FILTER_OPTIONS}
+                optionLabels={DATE_FILTER_LABELS}
+                selected={dateFilter}
+                onChange={setDateFilter}
+                testId="emails-date-filter"
+              />
+              <MultiSelectFilter
+                label="Region"
+                testId="emails-region-filter"
+                options={userRegions}
+                selected={regionFilter}
+                onChange={(update) => setRegionFilter((prev) => update(prev))}
+                renderOption={(region) => region}
+              />
+
+              {hasActiveFilters ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={resetFilters}
+                >
+                  Clear filters
+                </Button>
+              ) : null}
             </div>
 
-            <Select
-              value={dateFilter}
-              onValueChange={(next) => setDateFilter(next as DateFilterOption)}
+            <p
+              data-testid="emails-count"
+              className="text-base leading-none text-[#6B6B6B]"
             >
-              <SelectTrigger
-                aria-label="Filter by date"
-                data-testid="emails-date-filter"
-                className="data-[size=default]:h-9 rounded-lg bg-background"
-              >
-                <SelectValue>{DATE_FILTER_LABELS[dateFilter]}</SelectValue>
-              </SelectTrigger>
-              <SelectContent position="popper">
-                <SelectItem value={ALL_FILTER}>All dates</SelectItem>
-                <SelectItem value="scheduled">Has date</SelectItem>
-                <SelectItem value="unscheduled">Needs date</SelectItem>
-                <SelectItem value="last_30_days">Last 30 days</SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Select
-              value={regionFilter}
-              onValueChange={(next) =>
-                setRegionFilter(next as UserRegion | typeof ALL_FILTER)
-              }
-            >
-              <SelectTrigger
-                aria-label="Filter by region"
-                data-testid="emails-region-filter"
-                className="data-[size=default]:h-9 rounded-lg bg-background"
-              >
-                <SelectValue>
-                  {regionFilter === ALL_FILTER ? "Region" : regionFilter}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent position="popper">
-                <SelectItem value={ALL_FILTER}>All regions</SelectItem>
-                {userRegions.map((region) => (
-                  <SelectItem key={region} value={region}>
-                    {region}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {hasActiveFilters ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={resetFilters}
-              >
-                Clear filters
-              </Button>
-            ) : null}
+              Showing {visibleEmails.length} of {emails.length} emails
+            </p>
           </div>
 
-          <p
-            data-testid="emails-count"
-            className="text-sm text-muted-foreground"
-          >
-            Showing {visibleEmails.length} out of {emails.length} emails
-          </p>
-
           {visibleEmails.length === 0 ? (
-            <Message>
-              <p>No emails match your filters.</p>
-              <Button type="button" variant="outline" onClick={resetFilters}>
-                Clear filters
-              </Button>
-            </Message>
+            <ListTableMessage
+              columns={COLUMNS}
+              actionsWidth={ACTIONS_WIDTH}
+              sort={sortDirection}
+              onToggleSort={toggleDateSort}
+            >
+              <div className="flex flex-col items-center justify-center gap-3 py-16 text-center text-sm text-muted-foreground">
+                <p>No emails match your filters.</p>
+                <Button type="button" variant="outline" onClick={resetFilters}>
+                  Clear filters
+                </Button>
+              </div>
+            </ListTableMessage>
           ) : (
             <EmailsTable
               emails={visibleEmails}
@@ -419,6 +339,7 @@ function Emails() {
               onToggleDateSort={toggleDateSort}
               onUpdateRecipients={updateRecipients}
               onUpdateSentAt={updateSentAt}
+              onUpdateEmail={updateEmail}
               editingRecipientsId={editingRecipientsId}
               onEditRecipients={setEditingRecipientsId}
               onDeleteEmail={deleteEmail}
@@ -430,12 +351,40 @@ function Emails() {
   );
 }
 
+const COLUMNS: readonly ListColumn[] = [
+  { label: "Name", width: "w-[19%]", bar: "w-24" },
+  {
+    label: "Date Sent",
+    width: "w-[13%]",
+    bar: "w-24",
+    sortTestId: "sort-date-sent",
+  },
+  { label: "Region", width: "w-[13%]", bar: "w-20" },
+  { label: "Recipients", width: "w-[11%]", bar: "w-20" },
+  {
+    label: "Open Rate",
+    width: "w-[11%]",
+    bar: "w-14",
+    dot: "var(--chart-open-rate)",
+  },
+  {
+    label: "Click Rate",
+    width: "w-[11%]",
+    bar: "w-14",
+    dot: "var(--chart-click-rate)",
+  },
+  { label: "CTOR", width: "w-[11%]", bar: "w-14", dot: "var(--chart-ctor)" },
+];
+// The last, unlabelled column holds each row's engagement bar and ⋮ menu.
+const ACTIONS_WIDTH = "w-[11%]";
+
 function EmailsTable({
   emails,
   sortDirection,
   onToggleDateSort,
   onUpdateRecipients,
   onUpdateSentAt,
+  onUpdateEmail,
   editingRecipientsId,
   onEditRecipients,
   onDeleteEmail,
@@ -445,99 +394,32 @@ function EmailsTable({
   onToggleDateSort: () => void;
   onUpdateRecipients: (emailCampaignId: string, sent: number) => void;
   onUpdateSentAt: (emailCampaignId: string, sentAt: string | undefined) => void;
+  onUpdateEmail: (emailCampaignId: string, edits: EmailEdits) => void;
   editingRecipientsId: string | null;
   onEditRecipients: (emailCampaignId: string | null) => void;
   onDeleteEmail: (emailCampaignId: string) => void;
 }) {
   return (
-    <div className="overflow-x-auto rounded-2xl border border-border bg-background">
-      <table className="w-full border-collapse text-left text-sm">
-        <thead>
-          <tr className="border-b border-border bg-muted/40 text-xs font-semibold text-foreground">
-            <th scope="col" className="py-3.5 pr-4 pl-6">
-              Name
-            </th>
-            <th
-              scope="col"
-              aria-sort={sortDirection === "desc" ? "descending" : "ascending"}
-              className="px-4 py-3.5"
-            >
-              <button
-                type="button"
-                data-testid="sort-date-sent"
-                onClick={onToggleDateSort}
-                className="inline-flex cursor-pointer items-center gap-1 rounded hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                <span>Date Sent</span>
-                {sortDirection === "desc" ? (
-                  <CaretDownIcon
-                    className="size-3.5 text-muted-foreground"
-                    aria-hidden
-                  />
-                ) : (
-                  <CaretUpIcon
-                    className="size-3.5 text-muted-foreground"
-                    aria-hidden
-                  />
-                )}
-              </button>
-            </th>
-            <th scope="col" className="px-4 py-3.5">
-              Region
-            </th>
-            <th scope="col" className="px-4 py-3.5">
-              Recipients
-            </th>
-            <th scope="col" className="px-4 py-3.5 text-center">
-              <MetricHeader dotColor="#3B9EDB" label="Open Rate" />
-            </th>
-            <th scope="col" className="px-4 py-3.5 text-center">
-              <MetricHeader dotColor="#F59E0B" label="Click Rate" />
-            </th>
-            <th scope="col" className="px-4 py-3.5 text-center">
-              <MetricHeader dotColor="#C095E4" label="CTOR" />
-            </th>
-            <th scope="col" className="py-3.5 pr-6 pl-4">
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border">
-          {emails.map((email) => (
-            <EmailRow
-              key={email.emailCampaignId}
-              email={email}
-              isEditingRecipients={
-                editingRecipientsId === email.emailCampaignId
-              }
-              onUpdateRecipients={onUpdateRecipients}
-              onUpdateSentAt={onUpdateSentAt}
-              onEditRecipients={onEditRecipients}
-              onDeleteEmail={onDeleteEmail}
-            />
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function MetricHeader({
-  dotColor,
-  label,
-}: {
-  dotColor: string;
-  label: string;
-}) {
-  return (
-    <span className="inline-flex items-center justify-center gap-1.5">
-      <span
-        aria-hidden
-        className="size-2 rounded-full"
-        style={{ backgroundColor: dotColor }}
-      />
-      <span>{label}</span>
-    </span>
+    <ListTableFrame
+      columns={COLUMNS}
+      actionsWidth={ACTIONS_WIDTH}
+      testId="emails-table"
+      sort={sortDirection}
+      onToggleSort={onToggleDateSort}
+    >
+      {emails.map((email) => (
+        <EmailRow
+          key={email.emailCampaignId}
+          email={email}
+          isEditingRecipients={editingRecipientsId === email.emailCampaignId}
+          onUpdateRecipients={onUpdateRecipients}
+          onUpdateSentAt={onUpdateSentAt}
+          onUpdateEmail={onUpdateEmail}
+          onEditRecipients={onEditRecipients}
+          onDeleteEmail={onDeleteEmail}
+        />
+      ))}
+    </ListTableFrame>
   );
 }
 
@@ -554,49 +436,9 @@ function RecipientsCell({
   onStopEditing: () => void;
   onSave: (sent: number) => void;
 }) {
-  const [draft, setDraft] = useState("");
-
-  const handleStartEditing = () => {
-    setDraft(email.sent === undefined ? "" : String(email.sent));
-    onStartEditing();
-  };
-
-  const commitEditing = () => {
-    const trimmed = draft.trim().replaceAll(",", "");
-    if (trimmed === "") {
-      onStopEditing();
-      return;
-    }
-    const parsed = Number(trimmed);
-    if (Number.isInteger(parsed) && parsed >= 0) {
-      onSave(parsed);
-    }
-    onStopEditing();
-  };
-
   if (isEditing) {
     return (
-      <div className="inline-flex items-center gap-1.5">
-        <Input
-          type="text"
-          inputMode="numeric"
-          aria-label={`Recipients for ${email.name}`}
-          data-testid={`recipients-input-${email.emailCampaignId}`}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commitEditing}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              commitEditing();
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              onStopEditing();
-            }
-          }}
-          className="h-8 w-28 border-primary px-2.5 text-sm"
-        />
-      </div>
+      <RecipientsInput email={email} onStop={onStopEditing} onSave={onSave} />
     );
   }
 
@@ -605,7 +447,7 @@ function RecipientsCell({
       <button
         type="button"
         data-testid={`add-recipients-${email.emailCampaignId}`}
-        onClick={handleStartEditing}
+        onClick={onStartEditing}
         className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         <UserPlusIcon className="size-4" aria-hidden />
@@ -619,8 +461,8 @@ function RecipientsCell({
       type="button"
       data-testid={`edit-recipients-${email.emailCampaignId}`}
       aria-label={`Edit recipients for ${email.name}`}
-      onClick={handleStartEditing}
-      className="group inline-flex cursor-pointer items-center gap-2 rounded-md border border-transparent px-2.5 py-1 text-muted-foreground transition-colors hover:border-border hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      onClick={onStartEditing}
+      className="group -ml-2.5 inline-flex cursor-pointer items-center gap-2 rounded-md border border-transparent px-2.5 py-1 text-[#6B6B6B] transition-colors hover:border-border hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <span>{NUMBER_FORMATTER.format(email.sent)}</span>
       <PencilSimpleIcon
@@ -628,6 +470,55 @@ function RecipientsCell({
         aria-hidden
       />
     </button>
+  );
+}
+
+// Mounted fresh for each edit, so it always starts from the saved count.
+function RecipientsInput({
+  email,
+  onStop,
+  onSave,
+}: {
+  email: EmailCampaignRecord;
+  onStop: () => void;
+  onSave: (sent: number) => void;
+}) {
+  const [draft, setDraft] = useState(
+    email.sent === undefined ? "" : String(email.sent),
+  );
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Opened by a click on purpose, so typing should go straight in.
+  useEffect(() => inputRef.current?.focus(), []);
+
+  const commit = () => {
+    const parsed = Number(draft.trim().replaceAll(",", ""));
+    if (draft.trim() !== "" && Number.isInteger(parsed) && parsed >= 0) {
+      onSave(parsed);
+    }
+    onStop();
+  };
+
+  return (
+    <Input
+      type="text"
+      inputMode="numeric"
+      ref={inputRef}
+      aria-label={`Recipients for ${email.name}`}
+      data-testid={`recipients-input-${email.emailCampaignId}`}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commit();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          onStop();
+        }
+      }}
+      className="h-8 w-28 border-primary px-2.5 text-sm"
+    />
   );
 }
 
@@ -673,10 +564,10 @@ function DateSentCell({
         }
         className={
           open
-            ? "inline-flex cursor-pointer items-center gap-2 rounded-lg border border-primary bg-background px-2.5 py-1 text-foreground"
+            ? "-ml-2.5 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-primary bg-background px-2.5 py-1 text-foreground"
             : email.sentAt
-              ? "group inline-flex cursor-pointer items-center gap-2 rounded-lg border border-transparent px-2.5 py-1 text-muted-foreground transition-colors hover:border-border hover:bg-muted/60 hover:text-foreground"
-              : "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-transparent px-2 py-1 font-medium text-primary hover:underline"
+              ? "group -ml-2.5 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-transparent px-2.5 py-1 text-[#6B6B6B] transition-colors hover:border-border hover:bg-muted/60 hover:text-foreground"
+              : "-ml-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-transparent px-2 py-1 font-medium text-primary hover:underline"
         }
       >
         {email.sentAt ? (
@@ -725,6 +616,7 @@ function EmailRow({
   email,
   onUpdateRecipients,
   onUpdateSentAt,
+  onUpdateEmail,
   onEditRecipients,
   isEditingRecipients,
   onDeleteEmail,
@@ -733,22 +625,32 @@ function EmailRow({
   isEditingRecipients: boolean;
   onUpdateRecipients: (emailCampaignId: string, sent: number) => void;
   onUpdateSentAt: (emailCampaignId: string, sentAt: string | undefined) => void;
+  onUpdateEmail: (emailCampaignId: string, edits: EmailEdits) => void;
   onEditRecipients: (emailCampaignId: string | null) => void;
   onDeleteEmail: (emailCampaignId: string) => void;
 }) {
   const navigate = useNavigate();
-  const hasRecipients = email.sent !== undefined;
   const metrics = emailEngagementMetrics(email);
+  // The platform's sync owns these when it reports them.
+  const sendsLocked = reportsSends(email.platform);
+  const [editing, setEditing] = useState(false);
+  const actionsRef = useRef<HTMLButtonElement>(null);
 
   const openDetails = () => {
     void navigate({
-      to: "/emails/details" as never,
-      search: { id: email.emailCampaignId } as never,
+      to: "/emails/details",
+      search: { id: email.emailCampaignId },
     });
   };
 
+  // Clicks inside editable cells shouldn't also open the email.
+  const stopRowClick = {
+    onClick: (e: React.MouseEvent) => e.stopPropagation(),
+    onKeyDown: (e: React.KeyboardEvent) => e.stopPropagation(),
+  };
+
   return (
-    <tr
+    <TableRow
       tabIndex={0}
       data-testid={`email-row-${email.emailCampaignId}`}
       onClick={openDetails}
@@ -761,206 +663,187 @@ function EmailRow({
           openDetails();
         }
       }}
-      className="h-18 cursor-pointer transition-colors hover:bg-muted/30 focus-visible:bg-muted/30 focus-visible:outline-none"
+      className="h-21.25 cursor-pointer border-[#ECE8E3] text-[0.9375rem] hover:bg-[#FBFAF8] focus-visible:bg-[#FBFAF8] focus-visible:outline-none"
     >
-      <td className="py-4 pr-4 pl-6 font-semibold text-foreground">
+      <TableCell
+        className={`${CELL_PADDING} truncate font-semibold text-[#1F1F1F]`}
+      >
         {email.name}
-      </td>
-      <td
-        className="px-4 py-4"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
-      >
-        <DateSentCell
-          email={email}
-          onSave={(sentAt) => onUpdateSentAt(email.emailCampaignId, sentAt)}
-        />
-      </td>
-      <td className="px-4 py-4 text-muted-foreground">{email.region}</td>
-      <td
-        className="px-4 py-4"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
-      >
-        <RecipientsCell
-          key={`${email.emailCampaignId}-${isEditingRecipients ? "edit" : "view"}`}
-          email={email}
-          isEditing={isEditingRecipients}
-          onStartEditing={() => onEditRecipients(email.emailCampaignId)}
-          onStopEditing={() => onEditRecipients(null)}
-          onSave={(sent) => onUpdateRecipients(email.emailCampaignId, sent)}
-        />
-      </td>
-      <td className="px-4 py-4 text-muted-foreground">{email.region}</td>
-
-      <td className="px-4 py-4 text-center text-xs text-muted-foreground">
-        {hasRecipients ? (
-          metrics ? (
-            <MetricCell rate={metrics.openRate} count={metrics.uniqOpens} />
-          ) : (
-            "—"
-          )
-        ) : (
-          <NeedsRecipientsText />
-        )}
-      </td>
-      <td className="px-4 py-4 text-center text-xs text-muted-foreground">
-        {hasRecipients ? (
-          metrics ? (
-            <MetricCell rate={metrics.clickRate} count={metrics.uniqClicks} />
-          ) : (
-            "—"
-          )
-        ) : (
-          <NeedsRecipientsText />
-        )}
-      </td>
-      <td className="px-4 py-4 text-center text-xs text-muted-foreground">
-        {hasRecipients ? (
-          metrics ? (
-            <MetricCell rate={metrics.ctor} count={metrics.uniqClicks} />
-          ) : (
-            "—"
-          )
-        ) : (
-          <NeedsRecipientsText />
-        )}
-      </td>
-      <td
-        className="py-4 pr-6 pl-4"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
-      >
+      </TableCell>
+      {sendsLocked ? (
+        <TableCell className={`${CELL_PADDING} truncate text-[#6B6B6B]`}>
+          {email.sentAt ? formatSentDate(email.sentAt) : "—"}
+        </TableCell>
+      ) : (
+        <TableCell className={CELL_PADDING} {...stopRowClick}>
+          <DateSentCell
+            email={email}
+            onSave={(sentAt) => onUpdateSentAt(email.emailCampaignId, sentAt)}
+          />
+        </TableCell>
+      )}
+      <TableCell className={`${CELL_PADDING} truncate text-[#6B6B6B]`}>
+        {email.region}
+      </TableCell>
+      {sendsLocked ? (
+        <TableCell className={`${CELL_PADDING} truncate text-[#6B6B6B]`}>
+          {email.sent === undefined ? "—" : NUMBER_FORMATTER.format(email.sent)}
+        </TableCell>
+      ) : (
+        <TableCell className={CELL_PADDING} {...stopRowClick}>
+          <RecipientsCell
+            email={email}
+            isEditing={isEditingRecipients}
+            onStartEditing={() => onEditRecipients(email.emailCampaignId)}
+            onStopEditing={() => onEditRecipients(null)}
+            onSave={(sent) => onUpdateRecipients(email.emailCampaignId, sent)}
+          />
+        </TableCell>
+      )}
+      <MetricCell
+        hasRecipients={email.sent !== undefined}
+        rate={metrics?.openRate}
+        count={metrics?.uniqOpens}
+      />
+      <MetricCell
+        hasRecipients={email.sent !== undefined}
+        rate={metrics?.clickRate}
+        count={metrics?.uniqClicks}
+      />
+      <MetricCell
+        hasRecipients={email.sent !== undefined}
+        rate={metrics?.ctor}
+        count={metrics?.uniqClicks}
+      />
+      <TableCell className={CELL_PADDING} {...stopRowClick}>
         <div className="flex items-center justify-end gap-3">
           <EngagementBar metrics={metrics} />
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              aria-label={`Actions for ${email.name}`}
-              data-testid={`email-actions-${email.emailCampaignId}`}
-              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              <DotsThreeVerticalIcon className="size-4" weight="bold" />
+          {/* Not modal, as in the campaign list's row menu. */}
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <button
+                ref={actionsRef}
+                type="button"
+                aria-label={`Actions for ${email.name}`}
+                data-testid={`email-actions-${email.emailCampaignId}`}
+                className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-[#1F1F1F] outline-none hover:bg-[#F1EDE8] focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                <DotsThreeVerticalIcon weight="bold" className="size-5" />
+              </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent
+              align="end"
+              className="min-w-36 rounded-md border-[#D9D4CE] bg-white p-1"
+            >
               <DropdownMenuItem
-                onSelect={() => {
-                  openDetails();
-                }}
+                data-testid={`email-edit-${email.emailCampaignId}`}
+                onSelect={() => setEditing(true)}
+                className="cursor-pointer text-sm text-[#1F1F1F] focus:bg-[#F1DED2]"
               >
-                <EyeIcon className="size-4" />
-                View
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                className="ml-auto"
-                onSelect={() => {
-                  onEditRecipients(email.emailCampaignId);
-                }}
-              >
-                <PencilSimpleIcon className="size-4" />
                 Edit
+                <NotePencilIcon
+                  aria-hidden="true"
+                  className="ml-auto size-4 text-[#1C1917]"
+                />
               </DropdownMenuItem>
               <DropdownMenuItem
-                variant="destructive"
-                onSelect={() => {
-                  onDeleteEmail(email.emailCampaignId);
-                }}
+                data-testid={`email-delete-${email.emailCampaignId}`}
+                onSelect={() => onDeleteEmail(email.emailCampaignId)}
+                className="cursor-pointer text-sm text-[#1F1F1F] focus:bg-[#F1DED2]"
               >
-                <TrashIcon className="size-4" />
                 Delete
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          <EditEmailDialog
+            email={email}
+            open={editing}
+            onOpenChange={setEditing}
+            onSave={(edits) => onUpdateEmail(email.emailCampaignId, edits)}
+            // Opened from a menu item, so Radix has nowhere to send focus back
+            // to on close.
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              actionsRef.current?.focus();
+            }}
+          />
         </div>
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }
 
-function MetricCell({ rate, count }: { rate: number; count: number }) {
+function MetricCell({
+  hasRecipients,
+  rate,
+  count,
+}: {
+  hasRecipients: boolean;
+  rate: number | undefined;
+  count: number | undefined;
+}) {
   return (
-    <div className="flex flex-col items-center leading-tight">
-      <span className="text-sm font-medium text-foreground">
-        {formatRate(rate)}
-      </span>
-      <span className="text-xs text-muted-foreground">
-        ({NUMBER_FORMATTER.format(count)})
-      </span>
-    </div>
+    <TableCell className={`${CELL_PADDING} leading-tight text-[#6B6B6B]`}>
+      {hasRecipients ? (
+        rate === undefined || count === undefined ? (
+          "—"
+        ) : (
+          <>
+            <span className="block text-[#1F1F1F]">{formatRate(rate)}</span>
+            <span className="block">({NUMBER_FORMATTER.format(count)})</span>
+          </>
+        )
+      ) : (
+        <span className="text-sm">
+          Needs
+          <br />
+          Recipients
+        </span>
+      )}
+    </TableCell>
   );
 }
+
+const ENGAGEMENT_SEGMENTS = [
+  { key: "openRate", color: "var(--chart-open-rate)" },
+  { key: "clickRate", color: "var(--chart-click-rate)" },
+  { key: "ctor", color: "var(--chart-ctor)" },
+] as const;
 
 function EngagementBar({
   metrics,
 }: {
   metrics: EmailEngagementMetrics | undefined;
 }) {
-  if (!metrics) {
-    return <div aria-hidden className="h-2 w-20 rounded-xs bg-muted" />;
-  }
-
   return (
     <div
-      aria-label={`Open ${formatRate(metrics.openRate)}, Click ${formatRate(metrics.clickRate)}, CTOR ${formatRate(metrics.ctor)}`}
-      className="flex h-2 w-20 overflow-hidden rounded-xs bg-muted"
+      aria-label={
+        metrics &&
+        `Open ${formatRate(metrics.openRate)}, Click ${formatRate(metrics.clickRate)}, CTOR ${formatRate(metrics.ctor)}`
+      }
+      aria-hidden={metrics ? undefined : true}
+      className="flex h-2 w-16 shrink-0 overflow-hidden rounded-xs bg-[#EEEAE5]"
     >
-      <span
-        style={{
-          width: `${Math.min(100, Math.max(0, metrics.openRate))}%`,
-          backgroundColor: "#3B9EDB",
-        }}
-      />
-      <span
-        style={{
-          width: `${Math.min(100, Math.max(0, metrics.clickRate))}%`,
-          backgroundColor: "#F59E0B",
-        }}
-      />
-      <span
-        style={{
-          width: `${Math.min(100, Math.max(0, metrics.ctor))}%`,
-          backgroundColor: "#C095E4",
-        }}
-      />
-    </div>
-  );
-}
-
-function NeedsRecipientsText() {
-  return (
-    <span className="inline-block leading-tight text-muted-foreground">
-      Needs
-      <br />
-      Recipients
-    </span>
-  );
-}
-
-function EmailsSkeletonTable() {
-  return (
-    <div
-      aria-busy="true"
-      aria-label="Loading emails"
-      className="overflow-hidden rounded-xl border border-border"
-    >
-      {Array.from({ length: 4 }, (_, index) => (
-        <div
-          key={index}
-          className="flex h-16 items-center justify-between border-b border-border px-6 last:border-b-0"
-        >
-          <Skeleton className="h-4 w-28" />
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-4 w-20" />
-          <Skeleton className="h-4 w-20" />
-          <Skeleton className="h-4 w-16" />
-        </div>
-      ))}
+      {/* The three rates aren't parts of one whole, so each gets a third of
+          the bar. A full third is 100%, and the bar can never overflow. */}
+      {metrics
+        ? ENGAGEMENT_SEGMENTS.map(({ key, color }) => (
+            <span
+              key={key}
+              style={{
+                width: `${Math.min(100, Math.max(0, metrics[key])) / 3}%`,
+                backgroundColor: color,
+              }}
+            />
+          ))
+        : null}
     </div>
   );
 }
 
 function Message({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-border py-16 text-center text-sm text-muted-foreground">
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-[#ECE8E3] py-16 text-center text-sm text-muted-foreground">
       {children}
     </div>
   );
