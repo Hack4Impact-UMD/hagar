@@ -1,5 +1,6 @@
 import { type } from "arktype";
 import { utcDateString } from "@common/dates.ts";
+import { firestoreDocId } from "@common/ids.ts";
 import { userRegion } from "@common/user.ts";
 import { utmCode } from "@common/utm.ts";
 
@@ -76,7 +77,7 @@ export const listEmailCampaignsInput = type({
 export type ListEmailCampaignsInput = typeof listEmailCampaignsInput.infer;
 
 export const getEmailCampaignInput = type({
-  emailCampaignId: "string >= 1",
+  emailCampaignId: firestoreDocId,
 }).onUndeclaredKey("reject");
 export type GetEmailCampaignInput = typeof getEmailCampaignInput.infer;
 
