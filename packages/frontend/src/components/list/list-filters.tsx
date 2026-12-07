@@ -14,6 +14,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@frontend/components/ui/dropdown-menu.tsx";
 import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
@@ -339,16 +341,23 @@ export function SingleSelectFilter<T extends string>({
         <DropdownMenuLabel className={PANEL_LABEL}>
           {panelLabel}
         </DropdownMenuLabel>
-        {options.map((option) => (
-          <DropdownMenuItem
-            key={option}
-            data-selected={option === selected || undefined}
-            onSelect={() => onChange(option)}
-            className={DATE_ITEM}
-          >
-            {optionLabels[option]}
-          </DropdownMenuItem>
-        ))}
+        <DropdownMenuRadioGroup
+          value={selected}
+          onValueChange={(value) => onChange(value as T)}
+        >
+          {options.map((option) => (
+            <DropdownMenuRadioItem
+              key={option}
+              value={option}
+              data-selected={option === selected || undefined}
+              // The highlight shows the choice, so the item's own check mark
+              // is hidden.
+              className={`${DATE_ITEM} [&>[data-slot=dropdown-menu-radio-item-indicator]]:hidden`}
+            >
+              {optionLabels[option]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );
