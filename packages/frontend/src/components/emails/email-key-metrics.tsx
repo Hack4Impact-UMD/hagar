@@ -1,5 +1,5 @@
 import type { EmailCampaignStats } from "@repo/common";
-import { UsersIcon } from "@phosphor-icons/react";
+import { UserPlusIcon, UsersIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { cn } from "cn";
 import {
@@ -8,7 +8,6 @@ import {
 } from "@frontend/components/emails/email-card.tsx";
 import type { EmailRate } from "@frontend/components/emails/email-rates.ts";
 import { EMAIL_RATES } from "@frontend/components/emails/email-rates.ts";
-import { NoEmailStats } from "@frontend/components/emails/no-email-stats.tsx";
 import { formatCount, formatRate } from "@frontend/lib/emailFormat.ts";
 
 /**
@@ -29,12 +28,20 @@ const RATE_ROWS: readonly {
   },
 ];
 
-/** The email's headline counts, each with the rate worked out from it. */
+/**
+ * The email's headline counts, each with the rate worked out from it. Counts
+ * the platform doesn't report show a placeholder, and a missing recipient
+ * count can be added when `onAddRecipients` is given.
+ */
 export function EmailKeyMetrics({
   stats,
+  recipients,
+  onAddRecipients,
   className,
 }: {
   stats: EmailCampaignStats | null;
+  recipients: number | null;
+  onAddRecipients?: () => void;
   className?: string;
 }) {
   return (
@@ -43,9 +50,7 @@ export function EmailKeyMetrics({
       className={cn("flex flex-col", className)}
     >
       <EmailCardTitle>Key Metrics</EmailCardTitle>
-      {stats === null ? (
-        <NoEmailStats />
-      ) : (
+      {
         // One set of columns for every row, so the counts and rates line up
         // down the card. Each column is at least as wide as its widest text,
         // so nothing wraps onto a second line. Rows share whatever height the
@@ -55,7 +60,21 @@ export function EmailKeyMetrics({
           <MetricRow
             icon={<UsersIcon aria-hidden className="size-6" />}
             label="Total Recipients"
-            count={formatCount(stats.recipients)}
+            count={
+              recipients === null && onAddRecipients ? (
+                <button
+                  type="button"
+                  data-testid="email-add-recipients"
+                  onClick={onAddRecipients}
+                  className="text-primary inline-flex cursor-pointer items-center gap-1.5 font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  <UserPlusIcon aria-hidden className="size-4" />
+                  Add count
+                </button>
+              ) : (
+                formatCount(recipients)
+              )
+            }
           />
           {RATE_ROWS.map((row) => {
             const { label, color } = EMAIL_RATES[row.rate];
@@ -70,13 +89,13 @@ export function EmailKeyMetrics({
                   />
                 }
                 label={row.label}
-                count={formatCount(stats[row.count])}
-                rate={`${formatRate(stats[row.rate])} ${label}`}
+                count={formatCount(stats?.[row.count] ?? null)}
+                rate={`${formatRate(stats?.[row.rate] ?? null)} ${label}`}
               />
             );
           })}
         </dl>
-      )}
+      }
     </EmailCard>
   );
 }
@@ -89,7 +108,7 @@ function MetricRow({
 }: {
   icon: ReactNode;
   label: string;
-  count: string;
+  count: ReactNode;
   rate?: string;
 }) {
   return (

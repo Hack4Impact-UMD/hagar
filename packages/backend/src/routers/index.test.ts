@@ -102,6 +102,7 @@ vi.mock("@backend/services/emails.ts", () => {
     listEmailCampaigns: echoActor,
     getEmailCampaign: echoActor,
     listEmailLists: echoActor,
+    listAllEmailCampaigns: echoActor,
   };
 });
 
@@ -167,6 +168,7 @@ const readCalls = [
   (as: Caller) => as.emails.campaigns({ sentTo: NOW_ISO }),
   (as: Caller) => as.emails.get({ emailCampaignId: "email-1" }),
   (as: Caller) => as.emails.lists(),
+  (as: Caller) => as.emails.list(),
   (as: Caller) => as.charts.data({ chart: chart("Subscribers") }),
 ];
 

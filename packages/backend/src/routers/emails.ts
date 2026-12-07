@@ -2,6 +2,7 @@ import { getEmailCampaignInput, listEmailCampaignsInput } from "@repo/common";
 import { activeProcedure, router } from "@backend/trpc/init.ts";
 import {
   getEmailCampaign,
+  listAllEmailCampaigns,
   listEmailCampaigns,
   listEmailLists,
 } from "@backend/services/emails.ts";
@@ -18,5 +19,9 @@ export const emailsRouter = router({
 
   lists: activeProcedure.query(({ ctx }) =>
     listEmailLists(ctx.db, ctx.profile),
+  ),
+
+  list: activeProcedure.query(({ ctx }) =>
+    listAllEmailCampaigns(ctx.db, ctx.profile),
   ),
 });
