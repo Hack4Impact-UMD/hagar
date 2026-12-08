@@ -53,6 +53,11 @@ function AuthAction() {
 function ResetPassword({ oobCode }: { oobCode: string }) {
   const navigate = useNavigate();
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  // Hides the mismatch until the user has left the field or tried to submit,
+  // so it doesn't flash while they're still typing the second copy.
+  const [confirmTouched, setConfirmTouched] = useState(false);
+  const mismatch = confirmPassword !== password;
 
   // Checking the code doesn't use it up, so this is safe to rerun. It also
   // returns the account's email, which tells the user whose password this is.
@@ -104,7 +109,10 @@ function ResetPassword({ oobCode }: { oobCode: string }) {
           .
         </>
       }
-      onSubmit={() => reset.mutate()}
+      onSubmit={() => {
+        setConfirmTouched(true);
+        if (!mismatch) reset.mutate();
+      }}
       error={reset.error ? authErrorMessage(reset.error) : undefined}
     >
       <FormField
@@ -117,6 +125,18 @@ function ResetPassword({ oobCode }: { oobCode: string }) {
         disabled={busy}
         data-testid="new-password"
         onChange={(event) => setPassword(event.target.value)}
+      />
+      <FormField
+        label="Confirm new password"
+        type="password"
+        autoComplete="new-password"
+        required
+        value={confirmPassword}
+        disabled={busy}
+        data-testid="confirm-password"
+        error={confirmTouched && mismatch ? "Passwords don't match." : null}
+        onChange={(event) => setConfirmPassword(event.target.value)}
+        onBlur={() => setConfirmTouched(true)}
       />
       <p className="flex justify-start pb-7.5 text-chart-3">
         At least 8 characters
