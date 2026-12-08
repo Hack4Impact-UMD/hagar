@@ -34,6 +34,12 @@ test("resets a forgotten password from the emailed link", async ({ page }) => {
   await page.goto(link);
   await expect(page.getByTestId("reset-account")).toHaveText(USER.email);
   await page.getByTestId("new-password").fill(USER.newPassword);
+  await page.getByTestId("confirm-password").fill(`${USER.newPassword}x`);
+  await page.getByTestId("reset-password").click();
+  await expect(page.getByRole("alert")).toHaveText("Passwords don't match.");
+  await expect(page).toHaveURL(/\/auth-action/);
+
+  await page.getByTestId("confirm-password").fill(USER.newPassword);
   await page.getByTestId("reset-password").click();
 
   await expect(page).toHaveURL(/\/login\?reset=1$/);
