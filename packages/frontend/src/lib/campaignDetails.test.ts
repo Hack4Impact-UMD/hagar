@@ -9,6 +9,7 @@ function email(id: string, sentAt?: string): EmailCampaignSummary {
     region: "US",
     platform: "MailChimp",
     utmCodes: [],
+    contentPath: `email-content/mailchimp/${id}.html`,
     sentAt,
   };
 }

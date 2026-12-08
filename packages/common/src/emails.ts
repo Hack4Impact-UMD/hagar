@@ -93,13 +93,21 @@ export const getEmailCampaignInput = type({
 export type GetEmailCampaignInput = typeof getEmailCampaignInput.infer;
 
 /**
- * What `emails.campaigns` returns for each email. `sentAt` is missing for
- * emails whose platform doesn't report a send time.
+ * What `emails.campaigns` returns for each email. `sentAt` and `sent` are
+ * missing for emails whose platform doesn't report them, and `latestSnapshot`
+ * for emails with no stats yet.
  */
 export type EmailCampaignSummary = Pick<
   EmailCampaignRecord,
-  "emailCampaignId" | "name" | "region" | "platform" | "sentAt" | "utmCodes"
->;
+  | "emailCampaignId"
+  | "name"
+  | "region"
+  | "platform"
+  | "sentAt"
+  | "sent"
+  | "utmCodes"
+  | "contentPath"
+> & { latestSnapshot?: EmailCampaignSnapshot };
 
 /** What `emails.lists` returns for each list. */
 export type EmailListSummary = { emailListId: string } & Pick<
