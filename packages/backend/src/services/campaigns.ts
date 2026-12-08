@@ -19,6 +19,10 @@ import type {
   UpdateCampaignInput,
 } from "@repo/common";
 import { TRPCError } from "@trpc/server";
+import {
+  assertCanChangeRegion,
+  assertCanEditInRegion,
+} from "@backend/services/permissions.ts";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 
 export const COLLECTION = "campaigns";
@@ -59,12 +63,16 @@ export async function listCampaigns(
   return snapshot.docs.map((doc) => toCampaign(doc.id, doc.data()));
 }
 
-/** Creates an empty campaign with an auto-generated id. */
+/**
+ * Creates an empty campaign with an auto-generated id. A Local Admin may only
+ * create one in their own region.
+ */
 export async function createCampaign(
   db: Firestore,
-  _actor: ActiveUserProfile,
+  actor: ActiveUserProfile,
   input: CreateCampaignInput,
 ): Promise<Campaign> {
+  assertCanEditInRegion(actor, input.region);
   const ref = db.collection(COLLECTION).doc();
   const stored: StoredCampaign = {
     name: input.name,
@@ -83,19 +91,23 @@ export async function createCampaign(
 }
 
 /**
- * Deletes a campaign, or throws `NOT_FOUND`. Its linked items are left alone,
+ * Deletes a campaign, or throws `NOT_FOUND`, or `FORBIDDEN` if the actor
+ * can't change campaigns in its region. Its linked items are left alone,
  * since the campaign only links to them.
  */
-export async function deleteCampaign(
+export function deleteCampaign(
   db: Firestore,
-  _actor: ActiveUserProfile,
+  actor: ActiveUserProfile,
   input: GetCampaignInput,
 ): Promise<void> {
   const ref = db.collection(COLLECTION).doc(input.campaignId);
-  // Firestore's delete succeeds on a missing document, so check first to report NOT_FOUND to the caller
-  const doc = await ref.get();
-  if (!doc.exists) throw campaignNotFound();
-  await ref.delete();
+  return db.runTransaction(async (tx) => {
+    // Firestore's delete succeeds on a missing document, so check first to report NOT_FOUND to the caller
+    const doc = await tx.get(ref);
+    if (!doc.exists) throw campaignNotFound();
+    assertCanEditInRegion(actor, parseStoredCampaign.assert(doc.data()).region);
+    tx.delete(ref);
+  });
 }
 
 /** Returns one campaign, or throws `NOT_FOUND`. */
@@ -117,6 +129,7 @@ export async function getCampaign(
  */
 function editCampaign(
   db: Firestore,
+  actor: ActiveUserProfile,
   campaignId: string,
   fields: readonly (keyof StoredCampaign)[],
   edit: (
@@ -130,6 +143,7 @@ function editCampaign(
     const snapshot = await tx.get(ref);
     if (!snapshot.exists) throw campaignNotFound();
     const current = parseStoredCampaign.assert(snapshot.data());
+    assertCanEditInRegion(actor, current.region);
 
     const next = await edit(current, tx);
     if (next === current) return { campaignId, ...current };
@@ -146,10 +160,10 @@ function editCampaign(
 /** Replaces a campaign's notes and bumps `updatedAt`. */
 export function setCampaignNotes(
   db: Firestore,
-  _actor: ActiveUserProfile,
+  actor: ActiveUserProfile,
   input: SetCampaignNotesInput,
 ): Promise<Campaign> {
-  return editCampaign(db, input.campaignId, ["notes"], (current) =>
+  return editCampaign(db, actor, input.campaignId, ["notes"], (current) =>
     current.notes === input.notes
       ? current
       : { ...current, notes: input.notes },
@@ -174,12 +188,12 @@ const DETAIL_FIELDS = [
  */
 export function updateCampaign(
   db: Firestore,
-  _actor: ActiveUserProfile,
+  actor: ActiveUserProfile,
   input: UpdateCampaignInput,
 ): Promise<Campaign> {
   const { campaignId, ...details } = input;
   const sent = DETAIL_FIELDS.filter((field) => details[field] !== undefined);
-  return editCampaign(db, campaignId, sent, (current) => {
+  return editCampaign(db, actor, campaignId, sent, (current) => {
     const next: StoredCampaign = {
       ...current,
       name: details.name ?? current.name,
@@ -189,6 +203,7 @@ export function updateCampaign(
       endDate: details.endDate ?? current.endDate,
       utmCodes: details.utmCodes ?? current.utmCodes,
     };
+    if (next.region !== current.region) assertCanChangeRegion(actor);
     if (next.endDate < next.startDate) {
       throw new TRPCError({
         code: "BAD_REQUEST",
@@ -210,7 +225,7 @@ export function updateCampaign(
  */
 export function addLinkedItem(
   db: Firestore,
-  _actor: ActiveUserProfile,
+  actor: ActiveUserProfile,
   input: LinkedItemInput,
 ): Promise<Campaign> {
   const itemRef = db
@@ -219,6 +234,7 @@ export function addLinkedItem(
 
   return editCampaign(
     db,
+    actor,
     input.campaignId,
     ["linkedItems"],
     async (current, tx) => {
@@ -242,10 +258,10 @@ export function addLinkedItem(
 /** Removes a link. Removing one the campaign does not have changes nothing. */
 export function removeLinkedItem(
   db: Firestore,
-  _actor: ActiveUserProfile,
+  actor: ActiveUserProfile,
   input: LinkedItemInput,
 ): Promise<Campaign> {
-  return editCampaign(db, input.campaignId, ["linkedItems"], (current) =>
+  return editCampaign(db, actor, input.campaignId, ["linkedItems"], (current) =>
     withoutLinkedItem(current, input.item),
   );
 }
@@ -256,10 +272,10 @@ export function removeLinkedItem(
  */
 export function addUtmCode(
   db: Firestore,
-  _actor: ActiveUserProfile,
+  actor: ActiveUserProfile,
   input: UtmCodeInput,
 ): Promise<Campaign> {
-  return editCampaign(db, input.campaignId, ["utmCodes"], (current) =>
+  return editCampaign(db, actor, input.campaignId, ["utmCodes"], (current) =>
     withUtmCode(current, input.utmCode),
   );
 }
@@ -267,10 +283,10 @@ export function addUtmCode(
 /** Removes a UTM code. Removing one the campaign does not have changes nothing. */
 export function removeUtmCode(
   db: Firestore,
-  _actor: ActiveUserProfile,
+  actor: ActiveUserProfile,
   input: UtmCodeInput,
 ): Promise<Campaign> {
-  return editCampaign(db, input.campaignId, ["utmCodes"], (current) =>
+  return editCampaign(db, actor, input.campaignId, ["utmCodes"], (current) =>
     withoutUtmCode(current, input.utmCode),
   );
 }

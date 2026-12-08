@@ -54,8 +54,11 @@ export const activeProcedure = protectedProcedure.use(async ({ ctx, next }) => {
 });
 
 /**
- * Callable by any approved user except a Viewer. Use it for changes to shared
- * data that has no per-user ownership or region to check, such as campaigns.
+ * Callable by any approved user except a Viewer. This only keeps Viewers out.
+ * A Local Admin may change emails and campaigns only in their own region, and
+ * only a Global Admin may move one to another region. That depends on the
+ * document's region, so services behind this procedure call
+ * `assertCanEditInRegion` from `services/permissions.ts` on the one they read.
  */
 export const editorProcedure = activeProcedure.use(({ ctx, next }) => {
   if (ctx.profile.role === "Viewer") {

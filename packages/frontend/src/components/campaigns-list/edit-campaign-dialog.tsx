@@ -6,6 +6,8 @@ import type {
 } from "@repo/common";
 import {
   MAX_CAMPAIGN_NAME_LENGTH,
+  canChangeRegion,
+  isActive,
   isSameLinkedItem,
   nowUtc,
 } from "@repo/common";
@@ -229,8 +231,19 @@ function EditCampaignBody({
   // Only the user's own edits are kept. The campaign list can refetch while
   // the dialog is open, and everything shown is worked out from the live
   // campaign, so another editor's saved changes aren't written back over.
+  const { data: me } = useQuery({
+    ...trpc.me.queryOptions(),
+    staleTime: "static",
+  });
+  // Only a Global Admin picks a region. A Local Admin's campaigns, new ones
+  // included, stay in their own, as the backend requires.
+  const regionLocked =
+    me === undefined || !isActive(me) || !canChangeRegion(me);
   const [detailEdits, setDetailEdits] = useState<Partial<CampaignDetailsForm>>(
-    {},
+    () =>
+      campaign === null && regionLocked && me !== undefined && isActive(me)
+        ? { region: me.region }
+        : {},
   );
   const [linkEdits, setLinkEdits] = useState<LinkedItemChanges>({
     add: [],
@@ -335,6 +348,7 @@ function EditCampaignBody({
             <fieldset disabled={pending}>
               <DetailsFields
                 form={form}
+                regionLocked={regionLocked}
                 utmNotice={utmNotice}
                 onChange={changeDetails}
               />
@@ -435,10 +449,13 @@ function EditCampaignBody({
 
 function DetailsFields({
   form,
+  regionLocked,
   utmNotice,
   onChange,
 }: {
   form: CampaignDetailsForm;
+  /** True unless the user may pick the region: only a Global Admin may. */
+  regionLocked: boolean;
   utmNotice: string | null;
   onChange: (patch: Partial<CampaignDetailsForm>) => void;
 }) {
@@ -475,12 +492,21 @@ function DetailsFields({
       <div className="grid grid-cols-3 gap-3">
         <div className={FIELD_LABEL}>
           <span id={`${id}-region`}>Region</span>
-          <CampaignRegionSelect
-            value={form.region}
-            onChange={(region) => onChange({ region })}
-            labelledBy={`${id}-region`}
-            testId="edit-campaign-region"
-          />
+          <div
+            title={
+              regionLocked
+                ? "Only a Global Admin can change the region."
+                : undefined
+            }
+          >
+            <CampaignRegionSelect
+              value={form.region}
+              onChange={(region) => onChange({ region })}
+              disabled={regionLocked}
+              labelledBy={`${id}-region`}
+              testId="edit-campaign-region"
+            />
+          </div>
         </div>
         <label htmlFor={`${id}-start`} className={FIELD_LABEL}>
           Start date

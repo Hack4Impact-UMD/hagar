@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { canAssignRole, canManage } from "@common/permissions.ts";
+import {
+  canAssignRole,
+  canChangeRegion,
+  canEditInRegion,
+  canManage,
+} from "@common/permissions.ts";
 
 const globalAdmin = {
   uid: "global",
@@ -74,5 +79,29 @@ describe("canAssignRole", () => {
 
   it("never lets a Viewer assign a role", () => {
     expect(canAssignRole(viewer, "Viewer")).toBe(false);
+  });
+});
+
+describe("canEditInRegion", () => {
+  it("lets a Global Admin change anything, anywhere", () => {
+    expect(canEditInRegion(globalAdmin, "US")).toBe(true);
+    expect(canEditInRegion(globalAdmin, "Canada")).toBe(true);
+  });
+
+  it("limits a Local Admin to their own region", () => {
+    expect(canEditInRegion(localAdmin, "US")).toBe(true);
+    expect(canEditInRegion(localAdmin, "Canada")).toBe(false);
+  });
+
+  it("lets a Viewer change nothing, even in their own region", () => {
+    expect(canEditInRegion(viewer, "US")).toBe(false);
+  });
+});
+
+describe("canChangeRegion", () => {
+  it("is only for a Global Admin", () => {
+    expect(canChangeRegion(globalAdmin)).toBe(true);
+    expect(canChangeRegion(localAdmin)).toBe(false);
+    expect(canChangeRegion(viewer)).toBe(false);
   });
 });

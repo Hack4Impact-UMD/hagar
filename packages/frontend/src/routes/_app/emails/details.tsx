@@ -1,6 +1,7 @@
 import {
   emailCampaignStats,
   firestoreDocId,
+  canEditInRegion,
   isActive,
   reportsSends,
 } from "@repo/common";
@@ -14,7 +15,6 @@ import {
   useRouter,
 } from "@tanstack/react-router";
 import { EditEmailDialog } from "@frontend/components/emails/edit-email-dialog.tsx";
-import type { EmailEdits } from "@frontend/components/emails/edit-email-dialog.tsx";
 import { EmailKeyMetrics } from "@frontend/components/emails/email-key-metrics.tsx";
 import { EmailPreview } from "@frontend/components/emails/email-preview.tsx";
 import { EmailRatesChart } from "@frontend/components/emails/email-rates-chart.tsx";
@@ -23,7 +23,8 @@ import { Button } from "@frontend/components/ui/button.tsx";
 import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
 import { useDataPageTitle } from "@frontend/lib/dataPageTitle.ts";
 import { pageTitle } from "@frontend/lib/pageTitle.ts";
-import { queryClient, trpc } from "@frontend/lib/trpc.ts";
+import { useUpdateEmail } from "@frontend/lib/emailMutations.ts";
+import { trpc } from "@frontend/lib/trpc.ts";
 
 /** One email's preview and analytics, at `/emails/details?id=<emailCampaignId>`. */
 export const Route = createFileRoute("/_app/emails/details")({
@@ -57,23 +58,7 @@ function EmailDetails({ emailCampaignId }: { emailCampaignId: string }) {
   const [editing, setEditing] = useState(false);
   const editButtonRef = useRef<HTMLButtonElement>(null);
 
-  // Edits only change the loaded email, and the emails list if it's loaded:
-  // there is no procedure to save them yet, so the next refetch brings back
-  // what's stored.
-  const applyEdits = (edits: EmailEdits) => {
-    queryClient.setQueryData(
-      trpc.emails.get.queryKey({ emailCampaignId }),
-      (prev) => prev && { ...prev, ...edits },
-    );
-    queryClient.setQueryData(trpc.emails.list.queryKey(), (prev) =>
-      prev?.map((other) =>
-        other.emailCampaignId === emailCampaignId
-          ? { ...other, ...edits }
-          : other,
-      ),
-    );
-  };
-
+  const updateStored = useUpdateEmail();
   if (email.isPending) return <EmailDetailsSkeleton />;
   if (email.isError) {
     if (email.error.data?.code === "NOT_FOUND") return <NotFound />;
@@ -93,8 +78,10 @@ function EmailDetails({ emailCampaignId }: { emailCampaignId: string }) {
   }
 
   const stats = emailCampaignStats(email.data);
-  // Viewers can't edit, so they aren't offered the control.
-  const canEdit = me !== undefined && isActive(me) && me.role !== "Viewer";
+  // Viewers can't edit, and a Local Admin can only edit emails in their own
+  // region, so others aren't offered the control.
+  const canEdit =
+    me !== undefined && isActive(me) && canEditInRegion(me, email.data.region);
   // Missing send details can only be filled in when the platform doesn't
   // report them; otherwise its sync would overwrite them.
   const openEditor =
@@ -137,7 +124,7 @@ function EmailDetails({ emailCampaignId }: { emailCampaignId: string }) {
               email={email.data}
               open={editing}
               onOpenChange={setEditing}
-              onSave={applyEdits}
+              onSave={(edits) => updateStored(email.data, edits)}
               // Opened from a plain button rather than a Trigger, so Radix has
               // nowhere to send focus back to on close.
               onCloseAutoFocus={(event) => {

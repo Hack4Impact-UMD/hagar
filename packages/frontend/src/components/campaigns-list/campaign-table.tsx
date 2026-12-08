@@ -1,4 +1,5 @@
 import { Link, useSearch } from "@tanstack/react-router";
+import type { UserRegion } from "@repo/common";
 import type { ReactNode } from "react";
 import { CampaignRowMenu } from "@frontend/components/campaigns-list/campaign-row-menu.tsx";
 import {
@@ -114,8 +115,8 @@ export function CampaignTable({
   ...sortProps
 }: SortProps & {
   rows: readonly CampaignRow[];
-  /** False for Viewers, who get no ⋮ menu. */
-  canEdit: boolean;
+  /** Whether the user may change campaigns in a region. Others get no ⋮ menu. */
+  canEdit: (region: UserRegion) => boolean;
 }) {
   return (
     <ListTableFrame
@@ -128,7 +129,7 @@ export function CampaignTable({
         <CampaignTableRow
           key={row.campaign.campaignId}
           row={row}
-          canEdit={canEdit}
+          canEdit={canEdit(row.campaign.region)}
         />
       ))}
     </ListTableFrame>

@@ -11,6 +11,7 @@ import {
   NotePencilIcon,
   PencilSimpleIcon,
   UserPlusIcon,
+  WarningCircleIcon,
 } from "@phosphor-icons/react";
 import type {
   EmailCampaignRecord,
@@ -33,23 +34,37 @@ import {
 } from "@frontend/components/list/list-table.tsx";
 import type { ListColumn } from "@frontend/components/list/list-table.tsx";
 import {
+  FilterChips,
   MultiSelectFilter,
   SearchBox,
   SingleSelectFilter,
 } from "@frontend/components/list/list-filters.tsx";
+import {
+  OutlineButton,
+  StateMessage,
+} from "@frontend/components/list/list-states.tsx";
 import { TableCell, TableRow } from "@frontend/components/ui/table.tsx";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@frontend/components/ui/tooltip.tsx";
 import { EditEmailDialog } from "@frontend/components/emails/edit-email-dialog.tsx";
 import {
   calendarDateToUtcString,
   utcStringToCalendarDate,
 } from "@frontend/lib/emailDates.ts";
 import type { EmailEdits } from "@frontend/components/emails/edit-email-dialog.tsx";
-import type { SortDirection } from "@frontend/lib/listFilters.ts";
+import type { Chip, SortDirection } from "@frontend/lib/listFilters.ts";
+import { EMAIL_SORT_KEYS, sortEmails } from "@frontend/lib/emailSort.ts";
+import type { EmailSortKey } from "@frontend/lib/emailSort.ts";
 import { pageTitle } from "@frontend/lib/pageTitle.ts";
-import { queryClient, trpc } from "@frontend/lib/trpc.ts";
+import { trpc } from "@frontend/lib/trpc.ts";
+import { useUpdateEmail } from "@frontend/lib/emailMutations.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  canEditInRegion,
   emailCampaignStats,
   isActive,
   reportsSends,
@@ -98,6 +113,47 @@ const DATE_FILTER_LABELS: Record<DateFilterOption, string> = {
   last_30_days: "Last 30 days",
 };
 
+type EmailSort = { key: EmailSortKey; direction: SortDirection };
+
+function isEmailSortKey(key: string): key is EmailSortKey {
+  return (EMAIL_SORT_KEYS as readonly string[]).includes(key);
+}
+
+type EmailFilters = {
+  search: string;
+  date: DateFilterOption;
+  regions: readonly UserRegion[];
+};
+
+const NO_FILTERS: EmailFilters = {
+  search: "",
+  date: ALL_FILTER,
+  regions: [],
+};
+
+/** A removable chip for each date or region filter that's set. */
+function activeChips(filters: EmailFilters): Chip<EmailFilters>[] {
+  const chips: Chip<EmailFilters>[] = [];
+  if (filters.date !== ALL_FILTER) {
+    chips.push({
+      key: "date",
+      label: DATE_FILTER_LABELS[filters.date],
+      remove: (prev) => ({ ...prev, date: ALL_FILTER }),
+    });
+  }
+  for (const region of filters.regions) {
+    chips.push({
+      key: `region-${region}`,
+      label: region,
+      remove: (prev) => ({
+        ...prev,
+        regions: prev.regions.filter((other) => other !== region),
+      }),
+    });
+  }
+  return chips;
+}
+
 function filterEmails(
   emails: readonly EmailCampaignRecord[],
   search: string,
@@ -145,75 +201,66 @@ function filterEmails(
   });
 }
 
-function sortEmailsByDate(
-  emails: readonly EmailCampaignRecord[],
-  direction: SortDirection,
-): EmailCampaignRecord[] {
-  return [...emails].sort((a, b) => {
-    if (a.sentAt === undefined && b.sentAt === undefined) return 0;
-    if (a.sentAt === undefined) return 1;
-    if (b.sentAt === undefined) return -1;
-
-    const diff = new Date(a.sentAt).getTime() - new Date(b.sentAt).getTime();
-    return direction === "asc" ? diff : -diff;
-  });
-}
-
 function Emails() {
   const emailsQuery = useQuery(trpc.emails.list.queryOptions());
   const emails = useMemo(() => emailsQuery.data ?? [], [emailsQuery.data]);
-  // Edits only change the loaded list for now: there is no procedure to save
-  // them yet, so the next refetch brings back what's stored.
-  const setEmails = (
-    update: (prev: EmailCampaignRecord[]) => EmailCampaignRecord[],
-  ) =>
-    queryClient.setQueryData(trpc.emails.list.queryKey(), (prev) =>
-      prev ? update(prev) : prev,
-    );
-  const [search, setSearch] = useState("");
-  const [dateFilter, setDateFilter] = useState<DateFilterOption>(ALL_FILTER);
-  const [regionFilter, setRegionFilter] = useState<readonly UserRegion[]>([]);
-  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
+  const updateStored = useUpdateEmail();
+  // Edits made in the table save as soon as they're made, with no form to keep
+  // open, so a failure is reported here instead.
+  const [saveFailed, setSaveFailed] = useState(false);
+  const saveInTable = async (save: Promise<unknown>) => {
+    setSaveFailed(false);
+    try {
+      await save;
+    } catch {
+      setSaveFailed(true);
+    }
+  };
+  // Filters live in this page's state rather than the URL, so the search box's
+  // value never trails what was typed.
+  const [filters, setFilters] = useState<EmailFilters>(NO_FILTERS);
+  const [sort, setSort] = useState<EmailSort>({
+    key: "sentAt",
+    direction: "desc",
+  });
 
   const visibleEmails = useMemo(() => {
-    const filtered = filterEmails(emails, search, dateFilter, regionFilter);
-    return sortEmailsByDate(filtered, sortDirection);
-  }, [emails, search, dateFilter, regionFilter, sortDirection]);
+    const filtered = filterEmails(
+      emails,
+      filters.search,
+      filters.date,
+      filters.regions,
+    );
+    return sortEmails(filtered, sort.key, sort.direction);
+  }, [emails, filters, sort]);
 
-  const hasActiveFilters =
-    search.trim().length > 0 ||
-    dateFilter !== ALL_FILTER ||
-    regionFilter.length > 0;
+  const chips = activeChips(filters);
+  const resetFilters = () => setFilters(NO_FILTERS);
 
-  const resetFilters = () => {
-    setSearch("");
-    setDateFilter(ALL_FILTER);
-    setRegionFilter([]);
+  // Clicking the sorted column flips it. Clicking another starts with the
+  // highest first, which is what people look for in counts and rates.
+  const sortBy = (key: string) => {
+    if (!isEmailSortKey(key)) return;
+    setSort((prev) => ({
+      key,
+      direction: prev.key === key && prev.direction === "desc" ? "asc" : "desc",
+    }));
   };
 
-  const toggleDateSort = () => {
-    setSortDirection((prev) => (prev === "desc" ? "asc" : "desc"));
-  };
+  const emailById = (emailCampaignId: string) =>
+    emails.find((email) => email.emailCampaignId === emailCampaignId);
 
   const updateRecipients = (emailCampaignId: string, sent: number) => {
-    setEmails((prev) =>
-      prev.map((email) =>
-        email.emailCampaignId === emailCampaignId ? { ...email, sent } : email,
-      ),
-    );
+    const email = emailById(emailCampaignId);
+    if (email) saveInTable(updateStored(email, { sent }));
   };
 
   const updateSentAt = (
     emailCampaignId: string,
     sentAt: string | undefined,
   ) => {
-    setEmails((prev) =>
-      prev.map((email) =>
-        email.emailCampaignId === emailCampaignId
-          ? { ...email, sentAt }
-          : email,
-      ),
-    );
+    const email = emailById(emailCampaignId);
+    if (email) saveInTable(updateStored(email, { sentAt }));
   };
 
   const [editingRecipientsId, setEditingRecipientsId] = useState<string | null>(
@@ -221,54 +268,87 @@ function Emails() {
   );
 
   const updateEmail = (emailCampaignId: string, edits: EmailEdits) => {
-    setEmails((prev) =>
-      prev.map((email) =>
-        email.emailCampaignId === emailCampaignId
-          ? { ...email, ...edits }
-          : email,
-      ),
-    );
-  };
-
-  const deleteEmail = (emailCampaignId: string) => {
-    setEmails((prev) =>
-      prev.filter((email) => email.emailCampaignId !== emailCampaignId),
-    );
+    const email = emailById(emailCampaignId);
+    return email ? updateStored(email, edits) : Promise.resolve();
   };
 
   return (
-    <main className="flex h-svh flex-col gap-6 px-8 pt-10 pb-6 md:px-14">
-      <h1
-        data-testid="emails-heading"
-        className="shrink-0 text-[2.1875rem] leading-[normal] font-bold text-black"
-      >
-        Emails
-      </h1>
+    // The layout's header is h-12 (3rem). Filling the rest of the screen lets
+    // the list scroll inside the table while everything above it stays put.
+    <main className="flex h-[calc(100svh-3rem)] flex-col gap-6 px-8 pt-10 pb-6 md:px-14">
+      <header className="shrink-0">
+        <h1
+          data-testid="emails-heading"
+          className="text-[2.1875rem] leading-[normal] font-bold text-black"
+        >
+          Emails
+        </h1>
+        <p className="text-[1.5rem] leading-[normal] text-muted-foreground">
+          View and edit the emails sent from your platforms.
+        </p>
+      </header>
 
       {emailsQuery.isError ? (
-        <Message>
-          <p role="alert" className="text-destructive">
-            Emails could not be loaded.
-          </p>
-          <Button variant="outline" onClick={() => void emailsQuery.refetch()}>
-            Try again
-          </Button>
-        </Message>
+        <ListTableMessage
+          columns={COLUMNS}
+          actionsWidth={ACTIONS_WIDTH}
+          sort={sort.direction}
+          sortBy={sort.key}
+          onSortBy={sortBy}
+        >
+          <StateMessage
+            testId="emails-error"
+            title="Couldn't load emails"
+            description="Something went wrong. Please try again."
+            alert
+          >
+            <OutlineButton onClick={() => void emailsQuery.refetch()}>
+              Try again
+            </OutlineButton>
+          </StateMessage>
+        </ListTableMessage>
       ) : emailsQuery.isPending ? (
         <ListTableSkeleton
           columns={COLUMNS}
           actionsWidth={ACTIONS_WIDTH}
           testId="emails-loading"
-          sort={sortDirection}
+          sort={sort.direction}
+          sortBy={sort.key}
         />
       ) : emails.length === 0 ? (
-        <Message>
-          <p>
-            No emails yet. They show up here once they sync from their platform.
-          </p>
-        </Message>
+        <ListTableMessage
+          columns={COLUMNS}
+          actionsWidth={ACTIONS_WIDTH}
+          sort={sort.direction}
+          sortBy={sort.key}
+          onSortBy={sortBy}
+        >
+          <StateMessage
+            testId="emails-empty"
+            title="No emails yet"
+            description="They show up here once they sync from their platform."
+          />
+        </ListTableMessage>
       ) : (
-        <section className="flex min-h-0 flex-1 flex-col gap-6">
+        <>
+          {saveFailed ? (
+            <p
+              role="alert"
+              data-testid="emails-save-error"
+              className="flex shrink-0 items-center gap-2 text-sm text-destructive"
+            >
+              <WarningCircleIcon className="size-4 shrink-0" aria-hidden />
+              Couldn&apos;t save your last change. Try again.
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setSaveFailed(false)}
+              >
+                Dismiss
+              </Button>
+            </p>
+          ) : null}
           <div className="flex shrink-0 flex-col gap-12.5">
             <div
               aria-label="Email filters"
@@ -277,138 +357,159 @@ function Emails() {
               <SearchBox
                 label="Search emails by name"
                 testId="emails-search"
-                value={search}
-                // Filters live in this page's state rather than the URL, so the
-                // box's value never trails what was typed.
-                latestValue={() => search}
-                onChange={setSearch}
+                value={filters.search}
+                latestValue={() => filters.search}
+                onChange={(search) =>
+                  setFilters((prev) => ({ ...prev, search }))
+                }
               />
               <SingleSelectFilter
                 label="Date"
                 panelLabel="Date sent"
                 options={DATE_FILTER_OPTIONS}
                 optionLabels={DATE_FILTER_LABELS}
-                selected={dateFilter}
-                onChange={setDateFilter}
+                selected={filters.date}
+                onChange={(date) => setFilters((prev) => ({ ...prev, date }))}
                 testId="emails-date-filter"
               />
               <MultiSelectFilter
                 label="Region"
                 testId="emails-region-filter"
                 options={userRegions}
-                selected={regionFilter}
-                onChange={(update) => setRegionFilter((prev) => update(prev))}
+                selected={filters.regions}
+                onChange={(update) =>
+                  setFilters((prev) => ({
+                    ...prev,
+                    regions: update(prev.regions),
+                  }))
+                }
                 renderOption={(region) => region}
               />
-
-              {hasActiveFilters ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={resetFilters}
-                >
-                  Clear filters
-                </Button>
-              ) : null}
             </div>
 
-            <p
-              data-testid="emails-count"
-              className="text-base leading-none text-[#6B6B6B]"
-            >
-              Showing {visibleEmails.length} of {emails.length} emails
-            </p>
+            <FilterChips
+              chips={chips}
+              filtered={chips.length > 0 || filters.search.trim() !== ""}
+              counts={{ shown: visibleEmails.length, total: emails.length }}
+              noun="email"
+              testId="emails-filter-chips"
+              clearTestId="emails-clear-filters"
+              setSearch={(update) => setFilters(update)}
+              onClearAll={resetFilters}
+            />
           </div>
 
           {visibleEmails.length === 0 ? (
             <ListTableMessage
               columns={COLUMNS}
               actionsWidth={ACTIONS_WIDTH}
-              sort={sortDirection}
-              onToggleSort={toggleDateSort}
+              sort={sort.direction}
+              sortBy={sort.key}
+              onSortBy={sortBy}
             >
-              <div className="flex flex-col items-center justify-center gap-3 py-16 text-center text-sm text-muted-foreground">
-                <p>No emails match your filters.</p>
-                <Button type="button" variant="outline" onClick={resetFilters}>
-                  Clear filters
-                </Button>
-              </div>
+              <StateMessage
+                testId="emails-no-matches"
+                title="No emails match these filters"
+                description="Try removing a filter or searching for something else."
+              >
+                <OutlineButton onClick={resetFilters}>
+                  Clear all filters
+                </OutlineButton>
+              </StateMessage>
             </ListTableMessage>
           ) : (
             <EmailsTable
               emails={visibleEmails}
-              sortDirection={sortDirection}
-              onToggleDateSort={toggleDateSort}
+              sort={sort}
+              onSortBy={sortBy}
               onUpdateRecipients={updateRecipients}
               onUpdateSentAt={updateSentAt}
               onUpdateEmail={updateEmail}
               editingRecipientsId={editingRecipientsId}
               onEditRecipients={setEditingRecipientsId}
-              onDeleteEmail={deleteEmail}
             />
           )}
-        </section>
+        </>
       )}
     </main>
   );
 }
 
 const COLUMNS: readonly ListColumn[] = [
-  { label: "Name", width: "w-[19%]", bar: "w-24" },
+  { label: "Name", width: "w-[22%]", bar: "w-24" },
   {
     label: "Date Sent",
-    width: "w-[13%]",
+    width: "w-[12%]",
     bar: "w-24",
+    sortKey: "sentAt",
     sortTestId: "sort-date-sent",
   },
-  { label: "Region", width: "w-[13%]", bar: "w-20" },
-  { label: "Recipients", width: "w-[11%]", bar: "w-20" },
+  { label: "Region", width: "w-[12%]", bar: "w-20" },
+  {
+    label: "Recipients",
+    width: "w-[9%]",
+    bar: "w-20",
+    sortKey: "sent",
+    sortTestId: "sort-recipients",
+  },
   {
     label: "Open Rate",
-    width: "w-[11%]",
+    width: "w-[10%]",
     bar: "w-14",
     dot: "var(--chart-open-rate)",
+    sortKey: "openRate",
+    sortTestId: "sort-open-rate",
   },
   {
     label: "Click Rate",
-    width: "w-[11%]",
+    width: "w-[10%]",
     bar: "w-14",
     dot: "var(--chart-click-rate)",
+    sortKey: "clickRate",
+    sortTestId: "sort-click-rate",
   },
-  { label: "CTOR", width: "w-[11%]", bar: "w-14", dot: "var(--chart-ctor)" },
+  {
+    label: "CTOR",
+    width: "w-[10%]",
+    bar: "w-14",
+    dot: "var(--chart-ctor)",
+    sortKey: "clickToOpenRate",
+    sortTestId: "sort-ctor",
+  },
 ];
 // The last, unlabelled column holds each row's engagement bar and ⋮ menu.
-const ACTIONS_WIDTH = "w-[11%]";
+const ACTIONS_WIDTH = "w-[15%]";
 
 function EmailsTable({
   emails,
-  sortDirection,
-  onToggleDateSort,
+  sort,
+  onSortBy,
   onUpdateRecipients,
   onUpdateSentAt,
   onUpdateEmail,
   editingRecipientsId,
   onEditRecipients,
-  onDeleteEmail,
 }: {
   emails: readonly EmailCampaignRecord[];
-  sortDirection: SortDirection;
-  onToggleDateSort: () => void;
+  sort: EmailSort;
+  onSortBy: (sortKey: string) => void;
   onUpdateRecipients: (emailCampaignId: string, sent: number) => void;
   onUpdateSentAt: (emailCampaignId: string, sentAt: string | undefined) => void;
-  onUpdateEmail: (emailCampaignId: string, edits: EmailEdits) => void;
+  onUpdateEmail: (
+    emailCampaignId: string,
+    edits: EmailEdits,
+  ) => Promise<unknown>;
   editingRecipientsId: string | null;
   onEditRecipients: (emailCampaignId: string | null) => void;
-  onDeleteEmail: (emailCampaignId: string) => void;
 }) {
   return (
     <ListTableFrame
       columns={COLUMNS}
       actionsWidth={ACTIONS_WIDTH}
       testId="emails-table"
-      sort={sortDirection}
-      onToggleSort={onToggleDateSort}
+      sort={sort.direction}
+      sortBy={sort.key}
+      onSortBy={onSortBy}
     >
       {emails.map((email) => (
         <EmailRow
@@ -419,7 +520,6 @@ function EmailsTable({
           onUpdateSentAt={onUpdateSentAt}
           onUpdateEmail={onUpdateEmail}
           onEditRecipients={onEditRecipients}
-          onDeleteEmail={onDeleteEmail}
         />
       ))}
     </ListTableFrame>
@@ -444,6 +544,9 @@ function RecipientsCell({
       <RecipientsInput email={email} onStop={onStopEditing} onSave={onSave} />
     );
   }
+  // Still editable, with a warning, but the icons would suggest the count is
+  // ours to set when the platform fills it in.
+  const managed = reportsSends(email.platform);
 
   if (email.sent === undefined) {
     return (
@@ -453,7 +556,7 @@ function RecipientsCell({
         onClick={onStartEditing}
         className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
-        <UserPlusIcon className="size-4" aria-hidden />
+        {managed ? null : <UserPlusIcon className="size-4" aria-hidden />}
         Add count
       </button>
     );
@@ -468,10 +571,12 @@ function RecipientsCell({
       className="group -ml-2.5 inline-flex cursor-pointer items-center gap-2 rounded-md border border-transparent px-2.5 py-1 text-[#6B6B6B] transition-colors hover:border-border hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <span>{NUMBER_FORMATTER.format(email.sent)}</span>
-      <PencilSimpleIcon
-        className="size-3.5 opacity-60 transition-opacity group-hover:opacity-100"
-        aria-hidden
-      />
+      {managed ? null : (
+        <PencilSimpleIcon
+          className="size-3.5 opacity-60 transition-opacity group-hover:opacity-100"
+          aria-hidden
+        />
+      )}
     </button>
   );
 }
@@ -501,7 +606,7 @@ function RecipientsInput({
     onStop();
   };
 
-  return (
+  const input = (
     <Input
       type="text"
       inputMode="numeric"
@@ -522,6 +627,32 @@ function RecipientsInput({
       }}
       className="h-8 w-28 border-primary px-2.5 text-sm"
     />
+  );
+  if (!reportsSends(email.platform)) return input;
+
+  // Open for as long as the input is, since the tooltip is the only place the
+  // warning appears in this cell.
+  return (
+    <Tooltip open>
+      <TooltipTrigger asChild>{input}</TooltipTrigger>
+      <TooltipContent side="bottom" align="start">
+        <ManagedWarning platform={email.platform} />
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function ManagedWarning({
+  platform,
+}: {
+  platform: EmailCampaignRecord["platform"];
+}) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <WarningCircleIcon className="size-4 shrink-0" aria-hidden />
+      Managed by {platform.replaceAll("_", " ")}. Your change may be overwritten
+      at the next sync.
+    </span>
   );
 }
 
@@ -550,6 +681,9 @@ function DateSentCell({
     setDraftDate(undefined);
   };
 
+  // As in `RecipientsCell`, no calendar icon when the platform sets the date.
+  const managed = reportsSends(email.platform);
+
   const handleDone = () => {
     onSave(draftDate ? calendarDateToUtcString(draftDate) : undefined);
     setOpen(false);
@@ -576,21 +710,25 @@ function DateSentCell({
         {email.sentAt ? (
           <>
             <span>{formatSentDate(email.sentAt)}</span>
-            <CalendarBlankIcon
-              className={
-                open
-                  ? "size-4 text-primary"
-                  : "size-4 opacity-0 transition-opacity group-hover:opacity-100"
-              }
-              aria-hidden
-            />
+            {managed ? null : (
+              <CalendarBlankIcon
+                className={
+                  open
+                    ? "size-4 text-primary"
+                    : "size-4 opacity-0 transition-opacity group-hover:opacity-100"
+                }
+                aria-hidden
+              />
+            )}
           </>
         ) : (
           <>
-            <CalendarBlankIcon
-              className={open ? "size-4 text-primary" : "size-4"}
-              aria-hidden
-            />
+            {managed ? null : (
+              <CalendarBlankIcon
+                className={open ? "size-4 text-primary" : "size-4"}
+                aria-hidden
+              />
+            )}
             <span>Add date</span>
           </>
         )}
@@ -602,6 +740,13 @@ function DateSentCell({
           onSelect={setDraftDate}
           defaultMonth={draftDate}
         />
+        {reportsSends(email.platform) ? (
+          <output className="mt-2 flex max-w-64 items-start gap-1.5 border-t border-border pt-2 text-xs text-muted-foreground">
+            <WarningCircleIcon className="mt-px size-4 shrink-0" aria-hidden />
+            Managed by {email.platform.replaceAll("_", " ")}. Your change may be
+            overwritten at the next sync.
+          </output>
+        ) : null}
         <div className="mt-2 flex items-center justify-between border-t border-border pt-2">
           <Button type="button" variant="ghost" size="sm" onClick={handleClear}>
             Clear
@@ -622,15 +767,16 @@ function EmailRow({
   onUpdateEmail,
   onEditRecipients,
   isEditingRecipients,
-  onDeleteEmail,
 }: {
   email: EmailCampaignRecord;
   isEditingRecipients: boolean;
   onUpdateRecipients: (emailCampaignId: string, sent: number) => void;
   onUpdateSentAt: (emailCampaignId: string, sentAt: string | undefined) => void;
-  onUpdateEmail: (emailCampaignId: string, edits: EmailEdits) => void;
+  onUpdateEmail: (
+    emailCampaignId: string,
+    edits: EmailEdits,
+  ) => Promise<unknown>;
   onEditRecipients: (emailCampaignId: string | null) => void;
-  onDeleteEmail: (emailCampaignId: string) => void;
 }) {
   const navigate = useNavigate();
   const stats = emailCampaignStats(email);
@@ -639,9 +785,10 @@ function EmailRow({
     ...trpc.me.queryOptions(),
     staleTime: "static",
   });
-  const canEdit = me !== undefined && isActive(me) && me.role !== "Viewer";
-  // The platform's sync owns these when it reports them.
-  const sendsLocked = !canEdit || reportsSends(email.platform);
+  // A Local Admin can only change emails in their own region.
+  const canEdit =
+    me !== undefined && isActive(me) && canEditInRegion(me, email.region);
+  const sendsLocked = !canEdit;
   const [editing, setEditing] = useState(false);
   const actionsRef = useRef<HTMLButtonElement>(null);
 
@@ -710,17 +857,14 @@ function EmailRow({
         </TableCell>
       )}
       <MetricCell
-        hasRecipients={email.sent !== undefined}
         rate={stats?.openRate ?? null}
         count={stats?.uniqOpens ?? null}
       />
       <MetricCell
-        hasRecipients={email.sent !== undefined}
         rate={stats?.clickRate ?? null}
         count={stats?.uniqClicks ?? null}
       />
       <MetricCell
-        hasRecipients={email.sent !== undefined}
         rate={stats?.clickToOpenRate ?? null}
         count={stats?.uniqClicks ?? null}
       />
@@ -757,13 +901,6 @@ function EmailRow({
                       className="ml-auto size-4 text-[#1C1917]"
                     />
                   </DropdownMenuItem>
-                  <DropdownMenuItem
-                    data-testid={`email-delete-${email.emailCampaignId}`}
-                    onSelect={() => onDeleteEmail(email.emailCampaignId)}
-                    className="cursor-pointer text-sm text-[#1F1F1F] focus:bg-[#F1DED2]"
-                  >
-                    Delete
-                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
               <EditEmailDialog
@@ -789,32 +926,23 @@ function EmailRow({
   );
 }
 
+// A rate is missing without a recipient count, so that case shows the dash too.
 function MetricCell({
-  hasRecipients,
   rate,
   count,
 }: {
-  hasRecipients: boolean;
   rate: number | null;
   count: number | null;
 }) {
   return (
     <TableCell className={`${CELL_PADDING} leading-tight text-[#6B6B6B]`}>
-      {hasRecipients ? (
-        rate === null || count === null ? (
-          "—"
-        ) : (
-          <>
-            <span className="block text-[#1F1F1F]">{formatRate(rate)}</span>
-            <span className="block">({formatCount(count)})</span>
-          </>
-        )
+      {rate === null || count === null ? (
+        "—"
       ) : (
-        <span className="text-sm">
-          Needs
-          <br />
-          Recipients
-        </span>
+        <>
+          <span className="block text-[#1F1F1F]">{formatRate(rate)}</span>
+          <span className="block">({formatCount(count)})</span>
+        </>
       )}
     </TableCell>
   );
@@ -835,7 +963,7 @@ function EngagementBar({ stats }: { stats: EmailCampaignStats | null }) {
           : undefined
       }
       aria-hidden={stats ? undefined : true}
-      className="flex h-2 w-16 shrink-0 overflow-hidden rounded-xs bg-[#EEEAE5]"
+      className="flex h-2.5 w-20 shrink-0 overflow-hidden rounded-xs bg-[#EEEAE5]"
     >
       {/* The three rates aren't parts of one whole, so each gets a third of
           the bar. A full third is 100%, and the bar can never overflow. */}
@@ -850,14 +978,6 @@ function EngagementBar({ stats }: { stats: EmailCampaignStats | null }) {
             />
           ))
         : null}
-    </div>
-  );
-}
-
-function Message({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-[#ECE8E3] py-16 text-center text-sm text-muted-foreground">
-      {children}
     </div>
   );
 }

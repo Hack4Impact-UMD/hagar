@@ -1,5 +1,5 @@
 import type { Campaign } from "@repo/common";
-import { isActive, nowUtc } from "@repo/common";
+import { canEditInRegion, isActive, nowUtc } from "@repo/common";
 import { CaretLeftIcon, NotePencilIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -122,9 +122,13 @@ function CampaignDetails() {
     );
   }
 
-  // The backend also refuses Viewers' saves; hiding the controls keeps the UI
-  // from offering something that would fail.
-  const canEdit = me !== undefined && isActive(me) && me.role !== "Viewer";
+  // The backend also refuses saves from Viewers and from Local Admins in other
+  // regions; hiding the controls keeps the UI from offering something that
+  // would fail.
+  const canEdit =
+    me !== undefined &&
+    isActive(me) &&
+    canEditInRegion(me, campaign.data.region);
 
   return (
     <main className="flex flex-1 flex-col gap-10 px-8 pt-10 pb-10 md:px-14">
