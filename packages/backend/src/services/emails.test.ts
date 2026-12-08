@@ -14,32 +14,46 @@ import {
 } from "@backend/services/emails.ts";
 
 const fetchedAt = "2024-06-01T00:00:00.000Z";
-const snapshots = [
-  {
-    fetchedAt,
-    bounced: 1,
-    uniqOpens: 2,
-    uniqClicks: 3,
-    unsubscribers: 4,
-    complaints: 5,
-  },
-];
+const firstSnapshot = {
+  fetchedAt,
+  bounced: 1,
+  uniqOpens: 2,
+  uniqClicks: 3,
+  unsubscribers: 4,
+  complaints: 5,
+};
+const snapshots = [firstSnapshot];
 
-/** A stored email. Leave out `sentAt` for one whose platform didn't report it. */
+// Newer than `snapshots`, for an email whose stats were fetched twice.
+const laterSnapshot = {
+  ...firstSnapshot,
+  fetchedAt: "2024-06-08T00:00:00.000Z",
+  uniqOpens: 20,
+  uniqClicks: 30,
+};
+
+/**
+ * A stored email. Leave out `sentAt` for one whose platform didn't report it,
+ * and pass `snapshots` for stats other than the shared ones.
+ */
 function email(
-  summary: Omit<EmailCampaignSummary, "emailCampaignId" | "sentAt"> & {
+  summary: Omit<
+    EmailCampaignSummary,
+    "emailCampaignId" | "sentAt" | "sent" | "latestSnapshot" | "contentPath"
+  > & {
     sentAt?: string;
+    snapshots?: typeof snapshots;
   },
 ) {
   return {
-    ...summary,
     platformCampaignID: `platform-${summary.name}`,
     listIDs: ["list-1"],
-    content: "https://example.com/campaign",
+    contentPath: `email-content/klaviyo/${summary.name}.html`,
     sent: 1200,
     lastFetchedAt: fetchedAt,
     notes: "Internal notes",
     snapshots,
+    ...summary,
   };
 }
 
@@ -56,6 +70,8 @@ const EMAILS = {
     platform: "Klaviyo",
     utmCodes: ["spring", "newsletter"],
     sentAt: SENT.march,
+    // Newest first, so picking the last one stored would be wrong.
+    snapshots: [laterSnapshot, ...snapshots],
   }),
   april: email({
     name: "April appeal",
@@ -76,6 +92,7 @@ const EMAILS = {
     region: "US",
     platform: "Klaviyo",
     utmCodes: ["spring"],
+    snapshots: [],
   }),
 };
 
@@ -129,15 +146,25 @@ function actor(
 const admin = actor("Local Admin");
 const globalAdmin = actor("Global Admin");
 
+// The newest stats each email has, if any.
+const LATEST: Partial<Record<keyof typeof EMAILS, typeof laterSnapshot>> = {
+  march: laterSnapshot,
+  april: firstSnapshot,
+  may: firstSnapshot,
+};
+
 /** What `emails.campaigns` should return for an email. */
 function summaryOf(id: keyof typeof EMAILS): EmailCampaignSummary {
-  const { name, region, platform, utmCodes } = EMAILS[id];
+  const { name, region, platform, utmCodes, sent, contentPath } = EMAILS[id];
   return {
     emailCampaignId: id,
     name,
     region,
     platform,
     utmCodes,
+    sent,
+    contentPath,
+    ...(LATEST[id] === undefined ? {} : { latestSnapshot: LATEST[id] }),
     ...(id in SENT ? { sentAt: SENT[id as keyof typeof SENT] } : {}),
   };
 }

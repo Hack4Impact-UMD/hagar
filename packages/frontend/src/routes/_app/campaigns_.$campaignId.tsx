@@ -65,25 +65,86 @@ export const Route = createFileRoute("/_app/campaigns_/$campaignId")({
   component: CampaignDetails,
 });
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A 32-bit hash of a string (FNV-1a), to seed the sample traffic. */
+function hashString(value: string): number {
+  let hash = 0x811c9dc5;
+  for (const char of value) {
+    hash ^= char.codePointAt(0) ?? 0;
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+/** A seeded random number generator (mulberry32), returning [0, 1). */
+function seededRandom(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 /**
- * Sample web traffic until real figures are available: 90 days of a slow
- * weekly swell on top of a gentle upward drift, with conversions a steady
- * share of visitors. No noise terms, so the chart stays smooth.
+ * Sample web traffic until real figures are available: the 90 days up to
+ * today. Every number is seeded by the campaign's id and the date, so each
+ * campaign has its own curve and a day's traffic never changes as the window
+ * moves on. Traffic drifts slowly, dips at weekends, rises while the campaign
+ * runs, and jumps on the odd day (as after an email or post) before fading.
  */
-const TEMPLATE_TRAFFIC_DATA: WebTrafficDay[] = Array.from(
-  { length: 90 },
-  (_, day) => {
-    const date = new Date(Date.UTC(2026, 7, 1 + day));
+function sampleTraffic(
+  campaign: Pick<Campaign, "campaignId" | "startDate" | "endDate">,
+): WebTrafficDay[] {
+  const random = seededRandom(hashString(campaign.campaignId));
+  const baseline = 150 + random() * 450;
+  const conversionRate = 0.015 + random() * 0.03;
+  const campaignLift = 1.3 + random() * 0.6;
+  const driftDays = 20 + random() * 25;
+  const driftPhase = random() * 2 * Math.PI;
+  // Campaign dates are UTC midnight, so they compare as plain days.
+  const start = campaign.startDate.slice(0, 10);
+  const end = campaign.endDate.slice(0, 10);
+
+  // The same generator for the same campaign, purpose and day, every time.
+  const randomFor = (purpose: string, dayNumber: number) =>
+    seededRandom(hashString(`${campaign.campaignId}:${purpose}:${dayNumber}`));
+  // How big a spike starts on a day, if one does.
+  const spikeOn = (dayNumber: number) => {
+    const r = randomFor("spike", dayNumber);
+    return r() < 0.05 ? 1 + r() * 2.5 : 0;
+  };
+
+  const days = 90;
+  const today = Math.floor(Date.now() / DAY_MS);
+  return Array.from({ length: days }, (_, index) => {
+    const dayNumber = today - (days - 1) + index;
+    const date = new Date(dayNumber * DAY_MS);
+    const iso = date.toISOString().slice(0, 10);
+    const r = randomFor("day", dayNumber);
+
+    const drift = 1 + 0.15 * Math.sin(dayNumber / driftDays + driftPhase);
+    const weekday = date.getUTCDay();
+    const weekly = weekday === 0 || weekday === 6 ? 0.7 : 1;
+    const running = iso >= start && iso <= end ? campaignLift : 1;
+    // Each spike halves every day after it hits, so look back a week.
+    let spike = 0;
+    for (let back = 0; back < 7; back++) {
+      spike += spikeOn(dayNumber - back) * 0.5 ** back;
+    }
+    const noise = 0.85 + r() * 0.3;
     const visitors = Math.round(
-      420 + day * 1.2 + 70 * Math.sin(day / 4.5) + 30 * Math.sin(day / 14),
+      baseline * drift * weekly * running * (1 + spike) * noise,
     );
     return {
-      date: date.toISOString().slice(0, 10),
+      date: iso,
       visitors,
-      conversions: Math.round(visitors * (0.09 + 0.02 * Math.sin(day / 9))),
+      conversions: Math.round(visitors * conversionRate * (0.7 + r() * 0.6)),
     };
-  },
-);
+  });
+}
 
 function CampaignDetails() {
   const { campaignId } = Route.useParams();
@@ -92,6 +153,16 @@ function CampaignDetails() {
   const sentTo = useMemo(() => nowUtc(), []);
 
   const campaign = useQuery(trpc.campaigns.get.queryOptions({ campaignId }));
+  // Regenerated only when the campaign's id or dates change, not on every
+  // refetch.
+  const { startDate, endDate } = campaign.data ?? {};
+  const traffic = useMemo(
+    () =>
+      startDate === undefined || endDate === undefined
+        ? []
+        : sampleTraffic({ campaignId, startDate, endDate }),
+    [campaignId, startDate, endDate],
+  );
   // Follows renames, including ones made from the edit dialog.
   useDataPageTitle(campaign.data?.name);
   // Every email sent so far; the campaign's own are picked out below.
@@ -177,7 +248,7 @@ function CampaignDetails() {
 
       <div className="-mt-4 grid gap-x-12.5 gap-y-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex min-w-0 flex-col gap-6">
-          <CampaignWebTraffic data={TEMPLATE_TRAFFIC_DATA} />
+          <CampaignWebTraffic data={traffic} />
           {emails.isPending ? (
             <TimelineSkeleton />
           ) : emails.isError ? (

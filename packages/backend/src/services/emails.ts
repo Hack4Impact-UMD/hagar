@@ -1,6 +1,7 @@
 import {
   EmailList,
   StoredEmailCampaignRecord,
+  latestSnapshot,
   nowUtc,
   withNewCounts,
 } from "@repo/common";
@@ -29,7 +30,10 @@ const parseCampaignSummary = StoredEmailCampaignRecord.pick(
   "region",
   "platform",
   "sentAt",
+  "sent",
   "utmCodes",
+  "contentPath",
+  "snapshots",
 ).onUndeclaredKey("delete");
 
 // Drops any stray fields in the document so they never reach the client.
@@ -52,10 +56,16 @@ export async function listEmailCampaigns(
   // A range filter in the query would drop the undated emails, so every email
   // is read and the range is applied here.
   const snapshot = await db.collection(CAMPAIGNS_COLLECTION).get();
-  const emails: EmailCampaignSummary[] = snapshot.docs.map((doc) => ({
-    emailCampaignId: doc.id,
-    ...parseCampaignSummary.assert(doc.data()),
-  }));
+  const emails: EmailCampaignSummary[] = snapshot.docs.map((doc) => {
+    const { snapshots, ...summary } = parseCampaignSummary.assert(doc.data());
+    // Only the newest counts are shown, so the rest of the history isn't sent.
+    const latest = latestSnapshot({ snapshots });
+    return {
+      emailCampaignId: doc.id,
+      ...summary,
+      ...(latest === undefined ? {} : { latestSnapshot: latest }),
+    };
+  });
 
   const dated = emails
     .filter(

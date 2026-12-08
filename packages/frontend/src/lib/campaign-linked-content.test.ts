@@ -22,6 +22,7 @@ function email(
     region: "US",
     platform: "MailChimp",
     utmCodes: [],
+    contentPath: `email-content/mailchimp/${id}.html`,
     sentAt: "2026-10-02T00:00:00.000Z",
     ...changes,
   };

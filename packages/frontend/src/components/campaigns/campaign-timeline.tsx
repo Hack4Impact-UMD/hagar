@@ -1,13 +1,25 @@
 import type { EmailCampaignSummary } from "@repo/common";
+import { emailCampaignStats } from "@repo/common";
 import {
   ArrowsInLineVerticalIcon,
   ArrowsOutLineVerticalIcon,
   CaretDownIcon,
   ChatCenteredTextIcon,
   GitCommitIcon,
+  UsersIcon,
 } from "@phosphor-icons/react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { useState } from "react";
+import {
+  EMAIL_RATE_KEYS,
+  EMAIL_RATES,
+} from "@frontend/components/emails/email-rates.ts";
 import { Button } from "@frontend/components/ui/button.tsx";
+import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
+import { emailContentOptions } from "@frontend/lib/emailContent.ts";
+import { formatCount, formatRate } from "@frontend/lib/emailFormat.ts";
 import {
   Collapsible,
   CollapsibleContent,
@@ -158,13 +170,26 @@ function TimelineEmail({
           </span>
         </CollapsibleTrigger>
         <CollapsibleContent>
-          {/* Stand-in boxes until the email's metrics are decided. */}
           <div
             data-testid="timeline-email-stats"
-            className="grid h-76 grid-cols-[minmax(0,3fr)_minmax(0,7fr)] gap-3 p-6 pt-3"
+            className="relative grid h-76 grid-cols-[11rem_minmax(0,1fr)] gap-3 p-6 pt-3"
           >
-            <StatBox label="Recipients" />
-            <StatBox label="Unique opens · Unique clicks" />
+            <KeyMetrics email={email} />
+            {/* Above the link, so the preview scrolls and its retry button
+                works instead of both opening the email's page. */}
+            <div className="relative z-20 h-full min-w-0">
+              <EmailEmbed email={email} />
+            </div>
+            {/* Laid under the preview rather than wrapped around both boxes,
+                since a link can't contain an iframe. Clicking anywhere but the
+                preview opens the email's page. */}
+            <Link
+              to="/emails/details"
+              search={{ id: email.emailCampaignId }}
+              aria-label={`Open ${email.name}`}
+              data-testid="timeline-email-link"
+              className="absolute inset-0 z-10"
+            />
           </div>
         </CollapsibleContent>
       </Collapsible>
@@ -172,11 +197,106 @@ function TimelineEmail({
   );
 }
 
-function StatBox({ label }: { label: string }) {
+/**
+ * The email's reach and the rates worked out from its latest stats.
+ */
+function KeyMetrics({ email }: { email: EmailCampaignSummary }) {
+  const stats = emailCampaignStats({
+    sent: email.sent,
+    snapshots: email.latestSnapshot === undefined ? [] : [email.latestSnapshot],
+  });
+
+  if (stats === null) {
+    return (
+      <div className="text-muted-foreground flex h-full items-center justify-center rounded-[0.875rem] border p-6 text-center text-sm">
+        No stats reported for this email.
+      </div>
+    );
+  }
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-2 rounded-[0.875rem] border p-6 text-center">
-      <span className="text-3xl font-semibold">—</span>
-      <span className="text-muted-foreground text-sm">{label}</span>
+    // Rows share the box's height.
+    <dl className="grid h-full auto-rows-fr divide-y rounded-[0.875rem] border px-5 text-sm whitespace-nowrap">
+      <MetricRow
+        icon={<UsersIcon className="size-5" />}
+        label="Recipients"
+        value={formatCount(stats.recipients)}
+      />
+      {EMAIL_RATE_KEYS.map((rate) => (
+        <MetricRow
+          key={rate}
+          icon={
+            <span
+              className="block size-5 rounded-full"
+              style={{ backgroundColor: EMAIL_RATES[rate].color }}
+            />
+          }
+          label={EMAIL_RATES[rate].label}
+          value={formatRate(stats[rate])}
+        />
+      ))}
+    </dl>
+  );
+}
+
+function MetricRow({
+  icon,
+  label,
+  value,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="flex items-center gap-4">
+      <span aria-hidden className="flex shrink-0">
+        {icon}
+      </span>
+      <div className="min-w-0">
+        <dt className="truncate">{label}</dt>
+        <dd className="font-semibold tabular-nums">{value}</dd>
+      </div>
     </div>
+  );
+}
+
+/** The email as recipients saw it, from the HTML stored at `contentPath`. */
+function EmailEmbed({ email }: { email: EmailCampaignSummary }) {
+  const content = useQuery(emailContentOptions(email.contentPath));
+
+  if (content.isPending) {
+    return <Skeleton className="h-full rounded-[0.875rem]" />;
+  }
+  if (content.isError) {
+    return (
+      <div
+        role="alert"
+        className="text-muted-foreground flex h-full flex-col items-center justify-center gap-3 rounded-[0.875rem] border text-center"
+      >
+        <p>Couldn&apos;t load this email&apos;s content.</p>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void content.refetch()}
+        >
+          Try again
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <iframe
+      title={`Preview of ${email.name}`}
+      // Links open in a new tab, so clicking one doesn't replace the preview
+      // with a site that may refuse to be framed. A leading `<base>` is
+      // parsed into the document's head.
+      srcDoc={`<base target="_blank">${content.data}`}
+      // Scripts stay blocked and the email gets an opaque origin, so its HTML
+      // can't touch this page or the user's session. Popups are allowed only
+      // so links can open, and escape the sandbox so the linked site loads
+      // normally.
+      sandbox="allow-popups allow-popups-to-escape-sandbox"
+      className="h-full w-full rounded-[0.875rem] border"
+    />
   );
 }
