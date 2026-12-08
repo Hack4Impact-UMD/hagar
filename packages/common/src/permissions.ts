@@ -1,6 +1,7 @@
 import type {
   ActiveUserProfile,
   StoredUserProfile,
+  UserRegion,
   UserRole,
 } from "@common/user.ts";
 
@@ -47,4 +48,38 @@ export function canAssignRole(actor: Actor, role: UserRole): boolean {
     case "Viewer":
       return false;
   }
+}
+
+/** Who is changing an email or a campaign. */
+export type RegionEditor = Pick<ActiveUserProfile, "role" | "region">;
+
+/**
+ * Whether `actor` may change, or add, an email or campaign in `region`. A
+ * Global Admin may change any. A Local Admin may change those in their own
+ * region. A Viewer may change none.
+ *
+ * The backend enforces this; the frontend uses it only to hide controls the
+ * backend would refuse.
+ */
+export function canEditInRegion(
+  actor: RegionEditor,
+  region: UserRegion,
+): boolean {
+  switch (actor.role) {
+    case "Global Admin":
+      return true;
+    case "Local Admin":
+      return actor.region === region;
+    case "Viewer":
+      return false;
+  }
+}
+
+/**
+ * Whether `actor` may move an email or campaign to another region. Only a
+ * Global Admin may, since a Local Admin who could would be handing it, and
+ * their access to it, to someone else.
+ */
+export function canChangeRegion(actor: RegionEditor): boolean {
+  return actor.role === "Global Admin";
 }

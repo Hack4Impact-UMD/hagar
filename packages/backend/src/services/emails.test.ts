@@ -1,5 +1,6 @@
 import type {
   ActiveUserProfile,
+  UpdateEmailCampaignInput,
   EmailCampaignSummary,
   EmailListSummary,
 } from "@repo/common";
@@ -9,6 +10,7 @@ import {
   getEmailCampaign,
   listEmailCampaigns,
   listEmailLists,
+  updateEmailCampaign,
 } from "@backend/services/emails.ts";
 
 const fetchedAt = "2024-06-01T00:00:00.000Z";
@@ -106,7 +108,10 @@ function seeded() {
 }
 
 /** The profile the middleware would hand the service. */
-function actor(role: ActiveUserProfile["role"]): ActiveUserProfile {
+function actor(
+  role: ActiveUserProfile["role"],
+  region: ActiveUserProfile["region"] = "US",
+): ActiveUserProfile {
   return {
     uid: `${role}-1`,
     email: "ada@example.com",
@@ -117,11 +122,12 @@ function actor(role: ActiveUserProfile["role"]): ActiveUserProfile {
     phoneNumber: "+15555550100",
     firstName: "Ada",
     lastName: "Lovelace",
-    region: "US",
+    region,
   };
 }
 
 const admin = actor("Local Admin");
+const globalAdmin = actor("Global Admin");
 
 /** What `emails.campaigns` should return for an email. */
 function summaryOf(id: keyof typeof EMAILS): EmailCampaignSummary {
@@ -269,5 +275,159 @@ describe("listEmailLists", () => {
     const { db } = fakeFirestore();
 
     await expect(listEmailLists(db, admin)).resolves.toEqual([]);
+  });
+});
+
+describe("updateEmailCampaign", () => {
+  const stored = {
+    platform: "Klaviyo",
+    region: "US",
+    platformCampaignID: "k-1",
+    listIDs: ["list-1"],
+    name: "March newsletter",
+    contentPath: "email-content/march.html",
+    utmCodes: ["spring"],
+    sentAt: SENT.march,
+    sent: 1200,
+    lastFetchedAt: fetchedAt,
+    notes: "",
+    snapshots,
+  };
+  const edit: UpdateEmailCampaignInput = {
+    emailCampaignId: "march",
+    region: "Canada",
+    sentAt: SENT.april,
+    sent: 1500,
+    utmCodes: ["spring", "appeal"],
+    notes: "Resent",
+  };
+
+  function seededWithMarch() {
+    return fakeFirestore({ "email-campaigns": { march: stored } });
+  }
+
+  it("saves the details and leaves the platform's fields alone", async () => {
+    const { db, doc } = seededWithMarch();
+    const updated = await updateEmailCampaign(db, globalAdmin, edit);
+    expect(updated).toEqual({ ...stored, ...edit });
+    expect(doc("email-campaigns", "march")).toEqual({
+      ...stored,
+      region: "Canada",
+      sentAt: SENT.april,
+      sent: 1500,
+      utmCodes: ["spring", "appeal"],
+      notes: "Resent",
+    });
+  });
+
+  it("clears the send time and recipients when they are left out", async () => {
+    const { db, doc } = seededWithMarch();
+    const { sentAt: _sentAt, sent: _sent, ...cleared } = edit;
+    const updated = await updateEmailCampaign(db, globalAdmin, cleared);
+    expect(updated).not.toHaveProperty("sentAt");
+    expect(updated).not.toHaveProperty("sent");
+    expect(doc("email-campaigns", "march")).not.toHaveProperty("sentAt");
+    expect(doc("email-campaigns", "march")).not.toHaveProperty("sent");
+  });
+
+  it("adds a snapshot, stamped now, when the counts differ from the latest", async () => {
+    const { db } = seededWithMarch();
+    const before = Date.now();
+    const updated = await updateEmailCampaign(db, globalAdmin, {
+      ...edit,
+      counts: {
+        bounced: 1,
+        uniqOpens: 900,
+        uniqClicks: 3,
+        unsubscribers: 4,
+        complaints: 5,
+      },
+    });
+    expect(updated.snapshots).toHaveLength(2);
+    expect(updated.snapshots[0]).toEqual(snapshots[0]);
+    expect(updated.snapshots[1]).toMatchObject({ uniqOpens: 900 });
+    expect(
+      new Date(updated.snapshots[1]?.fetchedAt ?? "").getTime(),
+    ).toBeGreaterThanOrEqual(before);
+    expect(updated.lastFetchedAt).toBe(fetchedAt);
+  });
+
+  it("adds no snapshot when the counts match the latest", async () => {
+    const { db } = seededWithMarch();
+    const updated = await updateEmailCampaign(db, globalAdmin, {
+      ...edit,
+      counts: {
+        bounced: 1,
+        uniqOpens: 2,
+        uniqClicks: 3,
+        unsubscribers: 4,
+        complaints: 5,
+      },
+    });
+    expect(updated.snapshots).toEqual(snapshots);
+  });
+
+  it("throws NOT_FOUND for an email that doesn't exist", async () => {
+    const { db } = seededWithMarch();
+    await expect(
+      updateEmailCampaign(db, globalAdmin, {
+        ...edit,
+        emailCampaignId: "nope",
+      }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("who may change an email", () => {
+  const stored = {
+    platform: "Klaviyo",
+    region: "US",
+    platformCampaignID: "k-1",
+    listIDs: [],
+    name: "March newsletter",
+    contentPath: "email-content/march.html",
+    utmCodes: [],
+    lastFetchedAt: fetchedAt,
+    notes: "",
+    snapshots,
+  };
+  const sameRegion: UpdateEmailCampaignInput = {
+    emailCampaignId: "march",
+    region: "US",
+    utmCodes: [],
+    notes: "Resent",
+  };
+
+  function seededWithMarch() {
+    return fakeFirestore({ "email-campaigns": { march: stored } });
+  }
+
+  it("refuses a Local Admin from another region and a Viewer", async () => {
+    for (const who of [actor("Local Admin", "Canada"), actor("Viewer")]) {
+      const { db, doc } = seededWithMarch();
+      await expect(
+        updateEmailCampaign(db, who, sameRegion),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(doc("email-campaigns", "march")).toEqual(stored);
+    }
+  });
+
+  it("lets a Local Admin in the email's region change it, keeping its region", async () => {
+    const { db } = seededWithMarch();
+    await expect(
+      updateEmailCampaign(db, admin, sameRegion),
+    ).resolves.toMatchObject({ notes: "Resent", region: "US" });
+  });
+
+  it("lets only a Global Admin change an email's region", async () => {
+    const moved = { ...sameRegion, region: "Canada" } as const;
+    const { db, doc } = seededWithMarch();
+    await expect(updateEmailCampaign(db, admin, moved)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect(doc("email-campaigns", "march")).toEqual(stored);
+    await expect(
+      updateEmailCampaign(db, globalAdmin, moved),
+    ).resolves.toMatchObject({ region: "Canada" });
   });
 });

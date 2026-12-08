@@ -103,6 +103,7 @@ vi.mock("@backend/services/emails.ts", () => {
     getEmailCampaign: echoActor,
     listEmailLists: echoActor,
     listAllEmailCampaigns: echoActor,
+    updateEmailCampaign: echoActor,
   };
 });
 
@@ -205,6 +206,13 @@ const editCalls = [
   (as: Caller) => as.campaigns.removeLinkedItem({ campaignId, item }),
   (as: Caller) => as.campaigns.addUtmCode({ campaignId, utmCode: "spring" }),
   (as: Caller) => as.campaigns.removeUtmCode({ campaignId, utmCode: "spring" }),
+  (as: Caller) =>
+    as.emails.update({
+      emailCampaignId: "email-1",
+      region: "US",
+      utmCodes: ["spring"],
+      notes: "",
+    }),
 ];
 
 const activeCalls = [

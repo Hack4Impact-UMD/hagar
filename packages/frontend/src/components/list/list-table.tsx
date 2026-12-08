@@ -1,5 +1,9 @@
 import type { ReactNode } from "react";
-import { CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react";
+import {
+  CaretDownIcon,
+  CaretUpDownIcon,
+  CaretUpIcon,
+} from "@phosphor-icons/react";
 import { Skeleton } from "@frontend/components/ui/skeleton.tsx";
 import {
   Table,
@@ -13,7 +17,7 @@ import type { SortDirection } from "@frontend/lib/listFilters.ts";
 
 /*
  * The bordered table with a sticky header that the list pages share. A page
- * gives its columns, and the one marked `sortable` gets the sort button.
+ * gives its columns, and each one with a `sortTestId` gets a sort button.
  */
 
 export type ListColumn = {
@@ -22,16 +26,26 @@ export type ListColumn = {
   width: string;
   /** The width of this column's loading placeholder. */
   bar: string;
-  /** Set on the column the table sorts by. It is the test id of its sort button. */
+  /** Set on a column the table can sort by. It is the test id of its sort button. */
   sortTestId?: string;
+  /**
+   * Names the column when more than one can be sorted by. A click calls
+   * `onSortBy` with it, and the column shows the sort direction while it
+   * equals `sortBy`. Left out, the column is the table's only sortable one.
+   */
+  sortKey?: string;
   /** A CSS color for a dot before the label, matching the column's chart color. */
   dot?: string;
 };
 
 export type SortProps = {
   sort?: SortDirection;
+  /** The `sortKey` of the column being sorted by. */
+  sortBy?: string;
   /** Left out where the table can't be sorted, such as while loading. */
   onToggleSort?: () => void;
+  /** Called for columns that have a `sortKey`. */
+  onSortBy?: (sortKey: string) => void;
 };
 
 type TableShape = {
@@ -47,7 +61,9 @@ export function ListTableFrame({
   columns,
   actionsWidth,
   sort = "desc",
+  sortBy,
   onToggleSort,
+  onSortBy,
   testId,
   busy = false,
   className = "",
@@ -59,7 +75,7 @@ export function ListTableFrame({
     className?: string;
     children: ReactNode;
   }) {
-  const dateSort = sort === "asc" ? "ascending" : "descending";
+  const activeSort = sort === "asc" ? "ascending" : "descending";
   return (
     <div
       data-testid={testId}
@@ -70,41 +86,61 @@ export function ListTableFrame({
       <Table className="table-fixed">
         <TableHeader className="sticky top-0 z-20 bg-[#F9F7F4] [&_tr]:border-0">
           <TableRow className="bg-[#F9F7F4] hover:bg-[#F9F7F4]">
-            {columns.map(({ label, width, sortTestId, dot }) => (
-              <TableHead
-                key={label}
-                aria-sort={sortTestId ? dateSort : undefined}
-                className={`${width} h-15 ${CELL_PADDING} text-sm font-semibold text-[#6B6B6B]`}
-              >
-                {sortTestId ? (
-                  <button
-                    type="button"
-                    onClick={onToggleSort}
-                    disabled={!onToggleSort}
-                    data-testid={sortTestId}
-                    className="inline-flex cursor-pointer items-center gap-1 disabled:cursor-default"
-                  >
-                    {label}
-                    {sort === "asc" ? (
-                      <CaretUpIcon className="size-3" />
-                    ) : (
-                      <CaretDownIcon className="size-3" />
-                    )}
-                  </button>
-                ) : dot ? (
-                  <span className="inline-flex items-center gap-1.5">
-                    <span
-                      aria-hidden="true"
-                      className="size-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: dot }}
-                    />
-                    {label}
-                  </span>
-                ) : (
-                  label
-                )}
-              </TableHead>
-            ))}
+            {columns.map(({ label, width, sortTestId, sortKey, dot }) => {
+              const active = sortKey === undefined || sortKey === sortBy;
+              const onSort =
+                sortKey === undefined
+                  ? onToggleSort
+                  : onSortBy && (() => onSortBy(sortKey));
+              return (
+                <TableHead
+                  key={label}
+                  aria-sort={
+                    sortTestId ? (active ? activeSort : "none") : undefined
+                  }
+                  className={`${width} h-15 ${CELL_PADDING} text-sm font-semibold text-[#6B6B6B]`}
+                >
+                  {sortTestId ? (
+                    <button
+                      type="button"
+                      onClick={onSort}
+                      disabled={!onSort}
+                      data-testid={sortTestId}
+                      className="inline-flex cursor-pointer items-center gap-1 disabled:cursor-default"
+                    >
+                      {dot ? (
+                        <span
+                          aria-hidden="true"
+                          className="size-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: dot }}
+                        />
+                      ) : null}
+                      {label}
+                      {active ? (
+                        sort === "asc" ? (
+                          <CaretUpIcon className="size-3" />
+                        ) : (
+                          <CaretDownIcon className="size-3" />
+                        )
+                      ) : (
+                        <CaretUpDownIcon className="size-3 opacity-50" />
+                      )}
+                    </button>
+                  ) : dot ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        aria-hidden="true"
+                        className="size-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: dot }}
+                      />
+                      {label}
+                    </span>
+                  ) : (
+                    label
+                  )}
+                </TableHead>
+              );
+            })}
             <TableHead className={actionsWidth}>
               <span className="sr-only">Actions</span>
             </TableHead>
@@ -146,14 +182,16 @@ export function ListTableSkeleton({
   columns,
   actionsWidth,
   sort,
+  sortBy,
   testId,
-}: Pick<SortProps, "sort"> & TableShape & { testId: string }) {
+}: Pick<SortProps, "sort" | "sortBy"> & TableShape & { testId: string }) {
   return (
     <ListTableFrame
       columns={columns}
       actionsWidth={actionsWidth}
       testId={testId}
       sort={sort}
+      sortBy={sortBy}
       busy
     >
       {Array.from({ length: 4 }, (_, row) => (

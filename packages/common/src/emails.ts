@@ -28,9 +28,10 @@ export const EmailCampaignSnapshot = type({
   unsubscribers: count,
   complaints: count,
 });
+/** A snapshot's counts without the time they were fetched. */
+export const EmailCampaignCounts = EmailCampaignSnapshot.omit("fetchedAt");
 /** The counts a snapshot reports for a campaign, by name. */
-export const EmailCampaignMetric =
-  EmailCampaignSnapshot.omit("fetchedAt").keyof();
+export const EmailCampaignMetric = EmailCampaignCounts.keyof();
 /**
  * What we know about a campaign from its platform, and what is stored at
  * `email-campaigns/{emailCampaignId}`. Platforms do not know our id, so
@@ -65,14 +66,15 @@ export type EmailPlatform = typeof EmailPlatform.infer;
 export type EmailListCountSnapshot = typeof EmailListCountSnapshot.infer;
 export type EmailList = typeof EmailList.infer;
 export type EmailCampaignSnapshot = typeof EmailCampaignSnapshot.infer;
+export type EmailCampaignCounts = typeof EmailCampaignCounts.infer;
 export type EmailCampaignMetric = typeof EmailCampaignMetric.infer;
 export type StoredEmailCampaignRecord = typeof StoredEmailCampaignRecord.infer;
 export type EmailCampaignRecord = typeof EmailCampaignRecord.infer;
 
 /**
  * Whether the platform's API reports when an email went out and how many
- * people it went to. Those syncs overwrite `sentAt` and `sent`, so people only
- * fill them in by hand for the other platforms.
+ * people it went to. Those syncs may overwrite `sentAt` and `sent`, so editing
+ * them by hand for these platforms comes with a warning.
  */
 export function reportsSends(platform: EmailPlatform): boolean {
   return platform !== "Virtuous";
@@ -104,3 +106,32 @@ export type EmailListSummary = { emailListId: string } & Pick<
   EmailList,
   "name" | "platform"
 >;
+
+// The edit form adds codes one at a time and refuses repeats. This stops a
+// caller sending the same code twice.
+const uniqueUtmCodes = utmCode
+  .array()
+  .narrow(
+    (codes, ctx) =>
+      new Set(codes).size === codes.length ||
+      ctx.mustBe("a list without repeated codes"),
+  );
+
+/** The longest note an email can have, as for a campaign's. */
+export const MAX_EMAIL_NOTES_LENGTH = 10_000;
+
+/**
+ * The details people set by hand, which replace the email's current ones. A
+ * missing `sentAt` or `sent` clears it. `counts` are new stats, saved as a new
+ * snapshot when they differ from the latest one.
+ */
+export const updateEmailCampaignInput = type({
+  emailCampaignId: firestoreDocId,
+  region: userRegion,
+  "sentAt?": utcDateString,
+  "sent?": count,
+  utmCodes: uniqueUtmCodes,
+  notes: type("string").atMostLength(MAX_EMAIL_NOTES_LENGTH),
+  "counts?": EmailCampaignCounts.onUndeclaredKey("reject"),
+}).onUndeclaredKey("reject");
+export type UpdateEmailCampaignInput = typeof updateEmailCampaignInput.infer;

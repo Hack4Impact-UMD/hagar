@@ -67,7 +67,10 @@ function seeded() {
 }
 
 /** The profile the middleware would hand the service. */
-function actor(role: ActiveUserProfile["role"]): ActiveUserProfile {
+function actor(
+  role: ActiveUserProfile["role"],
+  region: ActiveUserProfile["region"] = "US",
+): ActiveUserProfile {
   return {
     uid: `${role}-1`,
     email: "ada@example.com",
@@ -78,11 +81,15 @@ function actor(role: ActiveUserProfile["role"]): ActiveUserProfile {
     phoneNumber: "+15555550100",
     firstName: "Ada",
     lastName: "Lovelace",
-    region: "US",
+    region,
   };
 }
 
+/** In the region the fixture campaigns are in. */
 const admin = actor("Local Admin");
+const globalAdmin = actor("Global Admin");
+/** Nobody here can change a campaign in the US. */
+const canadianAdmin = actor("Local Admin", "Canada");
 
 /** The campaign a procedure should return for `id` after a change. */
 function campaignOf(id: string, changes: Partial<StoredCampaign> = {}) {
@@ -164,7 +171,7 @@ describe("createCampaign", () => {
     freezeTime();
     const { db, doc } = fakeFirestore();
 
-    const created = await createCampaign(db, admin, AUTUMN);
+    const created = await createCampaign(db, globalAdmin, AUTUMN);
 
     const expected: StoredCampaign = {
       ...AUTUMN,
@@ -180,8 +187,8 @@ describe("createCampaign", () => {
   it("gives each new campaign its own id", async () => {
     const { db } = fakeFirestore();
 
-    const first = await createCampaign(db, admin, AUTUMN);
-    const second = await createCampaign(db, admin, AUTUMN);
+    const first = await createCampaign(db, globalAdmin, AUTUMN);
+    const second = await createCampaign(db, globalAdmin, AUTUMN);
 
     expect(first.campaignId).not.toBe(second.campaignId);
   });
@@ -283,7 +290,10 @@ describe("updateCampaign", () => {
     freezeTime();
     const { db, doc } = seeded();
 
-    await updateCampaign(db, admin, { campaignId: "middle", region: "Canada" });
+    await updateCampaign(db, globalAdmin, {
+      campaignId: "middle",
+      region: "Canada",
+    });
 
     expect(doc("campaigns", "middle")).toEqual({
       ...CAMPAIGNS.middle,
@@ -669,5 +679,97 @@ describe("removeUtmCode", () => {
     await expect(
       removeUtmCode(db, admin, { campaignId: "missing", utmCode: "x" }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("who may change a campaign", () => {
+  const changes = [
+    [
+      "create one",
+      (who: ActiveUserProfile) =>
+        createCampaign(fakeFirestore().db, who, {
+          name: "Autumn appeal",
+          region: "US",
+          color: "Orange",
+          startDate: "2024-09-01T00:00:00.000Z",
+          endDate: "2024-11-30T00:00:00.000Z",
+        }),
+    ],
+    [
+      "delete it",
+      (who: ActiveUserProfile) =>
+        deleteCampaign(seeded().db, who, { campaignId: "middle" }),
+    ],
+    [
+      "edit its details",
+      (who: ActiveUserProfile) =>
+        updateCampaign(seeded().db, who, {
+          campaignId: "middle",
+          name: "Renamed",
+        }),
+    ],
+    [
+      "set its notes",
+      (who: ActiveUserProfile) =>
+        setCampaignNotes(seeded().db, who, {
+          campaignId: "middle",
+          notes: "New notes",
+        }),
+    ],
+    [
+      "add a UTM code",
+      (who: ActiveUserProfile) =>
+        addUtmCode(seeded().db, who, { campaignId: "middle", utmCode: "new" }),
+    ],
+  ] as const;
+
+  it.each(changes)(
+    "refuses a Local Admin from another region and a Viewer when they %s",
+    async (_name, change) => {
+      await expect(change(canadianAdmin)).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      await expect(change(actor("Viewer"))).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+    },
+  );
+
+  it.each(changes)(
+    "lets a Local Admin in the campaign's region and a Global Admin %s",
+    async (_name, change) => {
+      await expect(change(admin)).resolves.not.toThrow();
+      await expect(change(globalAdmin)).resolves.not.toThrow();
+    },
+  );
+
+  it("leaves the campaign as it was when a change is refused", async () => {
+    const { db, doc } = seeded();
+    await expect(
+      setCampaignNotes(db, canadianAdmin, {
+        campaignId: "middle",
+        notes: "New notes",
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(doc("campaigns", "middle")).toEqual(CAMPAIGNS.middle);
+  });
+
+  it("lets only a Global Admin change a campaign's region", async () => {
+    const { db, doc } = seeded();
+    await expect(
+      updateCampaign(db, admin, { campaignId: "middle", region: "Canada" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(doc("campaigns", "middle")).toEqual(CAMPAIGNS.middle);
+  });
+
+  it("lets a Local Admin send the region the campaign already has", async () => {
+    const { db } = seeded();
+    await expect(
+      updateCampaign(db, admin, {
+        campaignId: "middle",
+        region: "US",
+        name: "Renamed",
+      }),
+    ).resolves.toMatchObject({ name: "Renamed", region: "US" });
   });
 });

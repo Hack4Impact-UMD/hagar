@@ -1,4 +1,9 @@
-import { EmailList, StoredEmailCampaignRecord } from "@repo/common";
+import {
+  EmailList,
+  StoredEmailCampaignRecord,
+  nowUtc,
+  withNewCounts,
+} from "@repo/common";
 import type {
   ActiveUserProfile,
   EmailCampaignRecord,
@@ -6,8 +11,13 @@ import type {
   EmailListSummary,
   GetEmailCampaignInput,
   ListEmailCampaignsInput,
+  UpdateEmailCampaignInput,
 } from "@repo/common";
 import { TRPCError } from "@trpc/server";
+import {
+  assertCanChangeRegion,
+  assertCanEditInRegion,
+} from "@backend/services/permissions.ts";
 import type { Firestore } from "firebase-admin/firestore";
 
 const CAMPAIGNS_COLLECTION = "email-campaigns";
@@ -62,6 +72,13 @@ export async function listEmailCampaigns(
   return [...dated, ...undated];
 }
 
+function emailNotFound(): TRPCError {
+  return new TRPCError({
+    code: "NOT_FOUND",
+    message: "That email does not exist.",
+  });
+}
+
 /** Returns one email with all its stats, or throws `NOT_FOUND`. */
 export async function getEmailCampaign(
   db: Firestore,
@@ -72,13 +89,48 @@ export async function getEmailCampaign(
     .collection(CAMPAIGNS_COLLECTION)
     .doc(input.emailCampaignId)
     .get();
-  if (!doc.exists) {
-    throw new TRPCError({
-      code: "NOT_FOUND",
-      message: "That email does not exist.",
-    });
-  }
+  if (!doc.exists) throw emailNotFound();
   return { emailCampaignId: doc.id, ...parseCampaignRecord.assert(doc.data()) };
+}
+
+/**
+ * Sets the details people fill in by hand, or throws `NOT_FOUND`. Throws
+ * `FORBIDDEN` unless the actor may change emails in the email's region, and
+ * unless they are a Global Admin when the region itself changes. Changed
+ * counts are added as a new snapshot. The platform's own fields, such as the
+ * name and the content, are left as they are. `lastFetchedAt` is left alone
+ * too, since it records the platform's last sync and an edit isn't one.
+ */
+export function updateEmailCampaign(
+  db: Firestore,
+  actor: ActiveUserProfile,
+  input: UpdateEmailCampaignInput,
+): Promise<EmailCampaignRecord> {
+  const ref = db.collection(CAMPAIGNS_COLLECTION).doc(input.emailCampaignId);
+
+  return db.runTransaction(async (tx) => {
+    const doc = await tx.get(ref);
+    if (!doc.exists) throw emailNotFound();
+    const current = parseCampaignRecord.assert(doc.data());
+    assertCanEditInRegion(actor, current.region);
+    if (input.region !== current.region) assertCanChangeRegion(actor);
+
+    // Dropped rather than set to `undefined`, which Firestore rejects.
+    const { sentAt: _sentAt, sent: _sent, ...kept } = current;
+    const next: StoredEmailCampaignRecord = {
+      ...kept,
+      region: input.region,
+      ...(input.sentAt === undefined ? {} : { sentAt: input.sentAt }),
+      ...(input.sent === undefined ? {} : { sent: input.sent }),
+      utmCodes: input.utmCodes,
+      notes: input.notes,
+      snapshots: input.counts
+        ? withNewCounts(current, input.counts, nowUtc())
+        : current.snapshots,
+    };
+    tx.set(ref, next);
+    return { emailCampaignId: ref.id, ...next };
+  });
 }
 
 /** Lists every email list, sorted by name. */

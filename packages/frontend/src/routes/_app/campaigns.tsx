@@ -1,4 +1,5 @@
-import { isActive, nowUtc } from "@repo/common";
+import type { UserRegion } from "@repo/common";
+import { canEditInRegion, isActive, nowUtc } from "@repo/common";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -47,8 +48,12 @@ function Campaigns() {
     ...trpc.me.queryOptions(),
     staleTime: "static",
   });
-  // Viewers can read campaigns but not add them; the backend enforces this too.
-  const canEdit = !!me && isActive(me) && me.role !== "Viewer";
+  // Viewers can read campaigns but not add them, and a Local Admin can only
+  // change those in their own region; the backend enforces this too.
+  const canEditIn = (region: UserRegion) =>
+    !!me && isActive(me) && canEditInRegion(me, region);
+  // A Local Admin can add a campaign too, in their own region.
+  const canAdd = !!me && isActive(me) && me.role !== "Viewer";
   const campaigns = useQuery(trpc.campaigns.list.queryOptions());
   const rows = useMemo(
     () => campaigns.data && toCampaignRows(campaigns.data, new Date(now)),
@@ -100,7 +105,7 @@ function Campaigns() {
     body = (
       <CampaignTableMessage {...sortProps}>
         <CampaignListEmpty
-          action={canEdit ? <AddCampaignButton /> : undefined}
+          action={canAdd ? <AddCampaignButton /> : undefined}
         />
       </CampaignTableMessage>
     );
@@ -111,7 +116,7 @@ function Campaigns() {
       </CampaignTableMessage>
     );
   } else {
-    body = <CampaignTable rows={visible} canEdit={canEdit} {...sortProps} />;
+    body = <CampaignTable rows={visible} canEdit={canEditIn} {...sortProps} />;
   }
   return (
     <main className="flex h-svh flex-col gap-6 px-8 pt-10 pb-6 md:px-14">
@@ -128,7 +133,7 @@ function Campaigns() {
             setSearch={setSearch}
             latestQ={latestQ}
           />
-          {canEdit ? <AddCampaignButton /> : null}
+          {canAdd ? <AddCampaignButton /> : null}
         </div>
         {failed ? null : (
           <CampaignFilterChips

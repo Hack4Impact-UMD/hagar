@@ -1,13 +1,23 @@
-import { getEmailCampaignInput, listEmailCampaignsInput } from "@repo/common";
-import { activeProcedure, router } from "@backend/trpc/init.ts";
+import {
+  getEmailCampaignInput,
+  listEmailCampaignsInput,
+  updateEmailCampaignInput,
+} from "@repo/common";
+import {
+  activeProcedure,
+  editorProcedure,
+  router,
+} from "@backend/trpc/init.ts";
 import {
   getEmailCampaign,
   listAllEmailCampaigns,
   listEmailCampaigns,
   listEmailLists,
+  updateEmailCampaign,
 } from "@backend/services/emails.ts";
 
 // Viewers build their own views too, so any approved user can list emails.
+// Only editors can change them.
 export const emailsRouter = router({
   campaigns: activeProcedure
     .input(listEmailCampaignsInput)
@@ -24,4 +34,10 @@ export const emailsRouter = router({
   list: activeProcedure.query(({ ctx }) =>
     listAllEmailCampaigns(ctx.db, ctx.profile),
   ),
+
+  update: editorProcedure
+    .input(updateEmailCampaignInput)
+    .mutation(({ ctx, input }) =>
+      updateEmailCampaign(ctx.db, ctx.profile, input),
+    ),
 });
